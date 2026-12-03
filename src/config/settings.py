@@ -35,8 +35,6 @@ NOTIFICATIONS_API_BASE_URL = os.environ.get(
 ).rstrip("/")
 
 INSTALLED_APPS = [
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
     "corsheaders",
     "rest_framework",
     "identity",
@@ -51,19 +49,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
 ]
 TEMPLATES = []
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("DATABASE_NAME", "panel"),
-        "USER": os.environ.get("DATABASE_USERNAME", "panel"),
-        "PASSWORD": os.environ.get("DATABASE_PASSWORD", "panel-local"),
-        "HOST": os.environ.get("DATABASE_HOST", "localhost"),
-        "PORT": os.environ.get("DATABASE_PORT", "5432"),
-        "CONN_MAX_AGE": 60,
-    }
-}
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "UNAUTHENTICATED_USER": None,
 }
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = [PANEL_PUBLIC_ORIGIN]
