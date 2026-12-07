@@ -82,7 +82,8 @@ jobs:
           skip-dirs: .git,.venv,__pycache__
 
       - name: SonarQube Cloud analysis
-        #if: github.ref == 'refs/heads/main'
+        # dev is SonarQube Cloud's main branch; the plan rejects non-main branches.
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
         uses: SonarSource/sonarqube-scan-action@v8.5.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
