@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "identity",
     "catalog",
+    "categories",
     "shops",
     "analytics",
     "notifications",

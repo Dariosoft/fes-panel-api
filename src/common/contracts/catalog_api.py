@@ -1,5 +1,7 @@
 CATALOG_PRODUCTS_PATH = "/catalog/products"
 CATALOG_PRODUCT_ITEM_PATH = "/catalog/products/{product_id}"
+CATALOG_CATEGORIES_PATH = "/catalog/categories"
+CATALOG_CATEGORY_ITEM_PATH = "/catalog/categories/{category_id}"
 CATALOG_PRODUCT_PUBLISH_PATH = "/catalog/publication/publish/{product_id}"
 CATALOG_PRODUCT_UNPUBLISH_PATH = "/catalog/publication/unpublish/{product_id}"
 CATALOG_PUBLISH_PATH = "/catalog/publication/publish-catalog"
