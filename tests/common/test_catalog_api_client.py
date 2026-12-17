@@ -204,6 +204,20 @@ class CatalogApiClientTests(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.body, {"id": "c9"})
 
+    def test_save_category_order_uses_order_path_and_forwards_body(self):
+        raw_body = b'[{"id":"c1","name":"Ropa","order":1}]'
+        _Handler.body = [{"id": "c1"}]
+
+        result = self.client.save_category_order("acc-1", raw_body, "application/json")
+
+        self.assertEqual(_Handler.last_method, "PUT")
+        self.assertEqual(_Handler.last_path, "/catalog/categories/order")
+        self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
+        self.assertEqual(_Handler.last_body, raw_body)
+        self.assertEqual(_Handler.last_content_type, "application/json")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.body, [{"id": "c1"}])
+
     def test_delete_category_uses_item_path(self):
         self.client.delete_category("acc-1", "c9")
 

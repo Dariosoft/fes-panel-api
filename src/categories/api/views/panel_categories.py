@@ -8,6 +8,7 @@ from categories.use_cases import (
     create_category,
     delete_category,
     list_categories,
+    save_category_order,
     update_category,
 )
 
@@ -35,6 +36,16 @@ class PanelCategoryViewSet(PanelCategorySessionGuardMixin, ViewSet):
                 gateway,
                 self.owner_account_id,
                 category_id,
+                request.body,
+                request.META.get("CONTENT_TYPE"),
+            )
+        )
+
+    def save_order(self, request: Request) -> Response:
+        return self._forward(
+            lambda gateway: save_category_order(
+                gateway,
+                self.owner_account_id,
                 request.body,
                 request.META.get("CONTENT_TYPE"),
             )

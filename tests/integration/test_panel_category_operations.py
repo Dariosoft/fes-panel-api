@@ -52,6 +52,9 @@ class _CatalogGateway:
             content_type,
         )
 
+    def save_category_order(self, owner_account_id, body, content_type):
+        return self._record("save_category_order", owner_account_id, body, content_type)
+
     def delete_category(self, owner_account_id, category_id):
         return self._record("delete_category", owner_account_id, category_id)
 
@@ -123,6 +126,27 @@ class PanelCategoryOperationTests(SimpleTestCase):
                     "multipart/form-data; boundary=boundary",
                 )
             ],
+        )
+
+    def test_save_category_order_forwards_owner_body_and_content_type(self):
+        catalog = _CatalogGateway(
+            response=ServiceResponse(status_code=200, body=[{"id": "c1", "order": 1}])
+        )
+        raw_body = b'[{"id":"c1","name":"Ropa","order":1}]'
+
+        response = self._run(
+            "put",
+            "/panel/categories/order",
+            catalog,
+            data=raw_body,
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{"id": "c1", "order": 1}])
+        self.assertEqual(
+            catalog.calls,
+            [("save_category_order", "acc-session", raw_body, "application/json")],
         )
 
     def test_delete_category_forwards_owner_id(self):

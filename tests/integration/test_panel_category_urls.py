@@ -16,6 +16,13 @@ class PanelCategoryUrlTests(SimpleTestCase):
         self.assertEqual(match.func.actions["get"], "list")
         self.assertEqual(match.func.actions["post"], "create")
 
+    def test_category_order_route(self):
+        match = resolve("/panel/categories/order")
+
+        self.assertIs(match.func.cls, PanelCategoryViewSet)
+        self.assertEqual(match.func.actions["put"], "save_order")
+        self.assertEqual(match.kwargs, {})
+
     def test_category_item_routes(self):
         match = resolve("/panel/categories/c1")
 

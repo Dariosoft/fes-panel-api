@@ -61,5 +61,13 @@ class CatalogApiGateway(Protocol):
     ) -> ServiceResponse:
         """Update a category owned by the session account."""
 
+    def save_category_order(
+        self,
+        owner_account_id: str,
+        body: bytes,
+        content_type: str | None,
+    ) -> ServiceResponse:
+        """Save the ordered categories of the session account."""
+
     def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
         """Delete a category owned by the session account."""

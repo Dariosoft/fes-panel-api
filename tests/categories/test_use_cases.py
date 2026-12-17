@@ -5,6 +5,7 @@ from categories.use_cases import (
     delete_category,
     list_categories,
     resolve_panel_owner,
+    save_category_order,
     update_category,
 )
 from common.dtos import AccountSession, ServiceResponse
@@ -80,6 +81,12 @@ class _CatalogGateway:
         self.calls.append(("update_category", owner_account_id, category_id, body, content_type))
         return self._response
 
+    def save_category_order(
+        self, owner_account_id: str, body: bytes, content_type: str | None
+    ) -> ServiceResponse:
+        self.calls.append(("save_category_order", owner_account_id, body, content_type))
+        return self._response
+
     def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
         self.calls.append(("delete_category", owner_account_id, category_id))
         return self._response
@@ -114,6 +121,17 @@ class CategoryUseCasesTests(unittest.TestCase):
         self.assertEqual(
             gateway.calls,
             [("update_category", "acc-1", "c9", body, "multipart/form-data; boundary=x")],
+        )
+
+    def test_save_category_order_forwards_owner_and_body_verbatim(self):
+        gateway = _CatalogGateway()
+        body = b'[{"id":"c1","name":"Ropa","order":1}]'
+
+        save_category_order(gateway, "acc-1", body, "application/json")
+
+        self.assertEqual(
+            gateway.calls,
+            [("save_category_order", "acc-1", body, "application/json")],
         )
 
     def test_delete_category_forwards_owner_and_id(self):

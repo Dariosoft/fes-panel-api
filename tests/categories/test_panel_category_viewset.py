@@ -61,6 +61,9 @@ class _CatalogGateway:
             content_type,
         )
 
+    def save_category_order(self, owner_account_id, body, content_type):
+        return self._record("save_category_order", owner_account_id, body, content_type)
+
     def delete_category(self, owner_account_id, category_id):
         return self._record("delete_category", owner_account_id, category_id)
 
@@ -169,6 +172,25 @@ class PanelCategoryViewSetTests(SimpleTestCase):
         self.assertEqual(
             gateway.calls,
             [("update_category", "acc-1", "c9", raw_body, "application/json")],
+        )
+
+    def test_save_order_forwards_owner_body_and_content_type(self):
+        gateway = _CatalogGateway()
+        raw_body = b'[{"id":"c9","name":"Calzado","order":1}]'
+
+        response = self._call(
+            "save_order",
+            "put",
+            "/categories/order",
+            gateway,
+            data=raw_body,
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            gateway.calls,
+            [("save_category_order", "acc-1", raw_body, "application/json")],
         )
 
     def test_destroy_forwards_id(self):

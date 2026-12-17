@@ -9,6 +9,11 @@ urlpatterns = [
         name="panel-categories",
     ),
     path(
+        "/order",
+        PanelCategoryViewSet.as_view({"put": "save_order"}),
+        name="panel-category-order",
+    ),
+    path(
         "/<str:category_id>",
         PanelCategoryViewSet.as_view({"put": "update", "delete": "destroy"}),
         name="panel-category",
