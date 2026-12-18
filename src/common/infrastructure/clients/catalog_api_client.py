@@ -10,6 +10,8 @@ from common.contracts.catalog_api import (
     CATALOG_PUBLISH_PATH,
     NAME_QUERY_PARAM,
     OWNER_ACCOUNT_ID_QUERY_PARAM,
+    PAGE_QUERY_PARAM,
+    SIZE_QUERY_PARAM,
 )
 from common.dtos import ServiceResponse
 from common.errors import CatalogApiUnavailable
@@ -25,8 +27,16 @@ class CatalogApiClient:
     #      ProductController    #
     #############################
 
-    def list_products(self, owner_account_id: str, name: str | None = None) -> ServiceResponse:
-        return self._send("GET", CATALOG_PRODUCTS_PATH, owner_account_id, name=name)
+    def list_products(
+        self,
+        owner_account_id: str,
+        name: str | None = None,
+        page: str | None = None,
+        size: str | None = None,
+    ) -> ServiceResponse:
+        return self._send(
+            "GET", CATALOG_PRODUCTS_PATH, owner_account_id, name=name, page=page, size=size
+        )
 
     def create_product(
         self,
@@ -99,10 +109,12 @@ class CatalogApiClient:
         body: bytes | None = None,
         content_type: str | None = None,
         name: str | None = None,
+        page: str | None = None,
+        size: str | None = None,
     ) -> ServiceResponse:
         call = JsonRequest(
             method=method,
-            path=self._with_query(path, owner_account_id, name),
+            path=self._with_query(path, owner_account_id, name, page, size),
             timeout_seconds=self._timeout_seconds,
             body=body,
             content_type=content_type,
@@ -114,8 +126,18 @@ class CatalogApiClient:
         return ServiceResponse(status_code=status_code, body=response_body)
 
     @staticmethod
-    def _with_query(path: str, owner_account_id: str, name: str | None) -> str:
+    def _with_query(
+        path: str,
+        owner_account_id: str,
+        name: str | None,
+        page: str | None,
+        size: str | None,
+    ) -> str:
         params = {OWNER_ACCOUNT_ID_QUERY_PARAM: owner_account_id}
         if name:
             params[NAME_QUERY_PARAM] = name
+        if page is not None:
+            params[PAGE_QUERY_PARAM] = page
+        if size is not None:
+            params[SIZE_QUERY_PARAM] = size
         return f"{path}?{urlencode(params)}"

@@ -4,8 +4,14 @@ from common.dtos import ServiceResponse
 
 
 class CatalogApiGateway(Protocol):
-    def list_products(self, owner_account_id: str, name: str | None = None) -> ServiceResponse:
-        """List products owned by the session account, optionally filtered by name."""
+    def list_products(
+        self,
+        owner_account_id: str,
+        name: str | None = None,
+        page: str | None = None,
+        size: str | None = None,
+    ) -> ServiceResponse:
+        """List products owned by the session account, optionally filtered and paginated."""
 
     def create_product(
         self,

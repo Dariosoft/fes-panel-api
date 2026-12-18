@@ -27,8 +27,8 @@ class _CatalogGateway:
             raise self._error
         return self._response
 
-    def list_products(self, owner_account_id, name=None):
-        return self._record("list_products", owner_account_id, name)
+    def list_products(self, owner_account_id, name=None, page=None, size=None):
+        return self._record("list_products", owner_account_id, name, page, size)
 
     def create_product(self, owner_account_id, body, content_type):
         return self._record("create_product", owner_account_id, body, content_type)
@@ -68,7 +68,19 @@ class PanelCatalogOperationTests(SimpleTestCase):
     def test_list_products_forwards_owner(self):
         catalog = _CatalogGateway()
         self._run("get", "/panel/catalog/products", catalog)
-        self.assertEqual(catalog.calls, [("list_products", "acc-session", None)])
+        self.assertEqual(catalog.calls, [("list_products", "acc-session", None, None, None)])
+
+    def test_list_products_forwards_name_and_pagination(self):
+        catalog = _CatalogGateway()
+        self._run(
+            "get",
+            "/panel/catalog/products?name=mat&page=2&size=48",
+            catalog,
+        )
+        self.assertEqual(
+            catalog.calls,
+            [("list_products", "acc-session", "mat", "2", "48")],
+        )
 
     def test_create_product_forwards_owner_and_body(self):
         catalog = _CatalogGateway()

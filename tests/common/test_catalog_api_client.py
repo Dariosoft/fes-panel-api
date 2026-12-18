@@ -86,6 +86,16 @@ class CatalogApiClientTests(unittest.TestCase):
         self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
         self.assertEqual(_Handler.last_query["name"], ["mat"])
 
+    def test_list_products_includes_pagination_parameters(self):
+        _Handler.body = {"items": []}
+
+        self.client.list_products("acc-1", "mat", "2", "48")
+
+        self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
+        self.assertEqual(_Handler.last_query["name"], ["mat"])
+        self.assertEqual(_Handler.last_query["page"], ["2"])
+        self.assertEqual(_Handler.last_query["size"], ["48"])
+
     def test_create_product_forwards_body_and_content_type(self):
         raw_body = b'{"name":"camisa","ownerAccountId":"otro"}'
         _Handler.body = {"id": "p1"}

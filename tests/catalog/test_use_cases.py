@@ -63,8 +63,14 @@ class _CatalogGateway:
         self._response = response or ServiceResponse(status_code=200, body={})
         self.calls: list[tuple] = []
 
-    def list_products(self, owner_account_id: str, name: str | None = None) -> ServiceResponse:
-        self.calls.append(("list_products", owner_account_id, name))
+    def list_products(
+        self,
+        owner_account_id: str,
+        name: str | None = None,
+        page: str | None = None,
+        size: str | None = None,
+    ) -> ServiceResponse:
+        self.calls.append(("list_products", owner_account_id, name, page, size))
         return self._response
 
     def create_product(
@@ -110,8 +116,13 @@ class ProductUseCasesTests(unittest.TestCase):
     def test_list_products_forwards_owner(self):
         gateway = _CatalogGateway()
         result = list_products(gateway, "acc-1")
-        self.assertEqual(gateway.calls, [("list_products", "acc-1", None)])
+        self.assertEqual(gateway.calls, [("list_products", "acc-1", None, None, None)])
         self.assertEqual(result.status_code, 200)
+
+    def test_list_products_forwards_pagination_and_name(self):
+        gateway = _CatalogGateway()
+        list_products(gateway, "acc-1", "mat", "2", "48")
+        self.assertEqual(gateway.calls, [("list_products", "acc-1", "mat", "2", "48")])
 
     def test_create_product_forwards_owner_and_body(self):
         gateway = _CatalogGateway()
