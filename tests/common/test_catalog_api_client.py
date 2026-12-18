@@ -177,59 +177,25 @@ class CatalogApiClientTests(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.body, {"items": []})
 
-    def test_create_category_forwards_body_and_content_type(self):
-        raw_body = b'{"name":"ropa","ownerAccountId":"otro"}'
-        _Handler.body = {"id": "c1"}
-
-        result = self.client.create_category("acc-1", raw_body, "application/json")
-
-        self.assertEqual(_Handler.last_method, "POST")
-        self.assertEqual(_Handler.last_path, "/catalog/categories")
-        self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
-        self.assertEqual(_Handler.last_body, raw_body)
-        self.assertEqual(_Handler.last_content_type, "application/json")
-        self.assertEqual(result.body, {"id": "c1"})
-
-    def test_update_category_uses_item_path_and_forwards_body(self):
-        raw_body = b'{"name":"nueva"}'
-        _Handler.body = {"id": "c9"}
-
-        result = self.client.update_category("acc-1", "c9", raw_body, "multipart/form-data")
-
-        self.assertEqual(_Handler.last_method, "PUT")
-        self.assertEqual(_Handler.last_path, "/catalog/categories/c9")
-        self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
-        self.assertEqual(_Handler.last_body, raw_body)
-        self.assertEqual(_Handler.last_content_type, "multipart/form-data")
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.body, {"id": "c9"})
-
-    def test_save_category_order_uses_order_path_and_forwards_body(self):
+    def test_persist_categories_uses_persist_path_and_forwards_body(self):
         raw_body = b'[{"id":"c1","name":"Ropa","order":1}]'
         _Handler.body = [{"id": "c1"}]
 
-        result = self.client.save_category_order("acc-1", raw_body, "application/json")
+        result = self.client.persist_categories("acc-1", raw_body, "application/json")
 
         self.assertEqual(_Handler.last_method, "PUT")
-        self.assertEqual(_Handler.last_path, "/catalog/categories/order")
+        self.assertEqual(_Handler.last_path, "/catalog/categories/persist")
         self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
         self.assertEqual(_Handler.last_body, raw_body)
         self.assertEqual(_Handler.last_content_type, "application/json")
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.body, [{"id": "c1"}])
 
-    def test_delete_category_uses_item_path(self):
-        self.client.delete_category("acc-1", "c9")
-
-        self.assertEqual(_Handler.last_method, "DELETE")
-        self.assertEqual(_Handler.last_path, "/catalog/categories/c9")
-        self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
-
     def test_category_client_error_is_proxied_with_status_and_body(self):
         _Handler.status = 422
         _Handler.body = {"error": "invalid", "message": "Campos inválidos"}
 
-        result = self.client.create_category("acc-1", b"{}", "application/json")
+        result = self.client.persist_categories("acc-1", b"[]", "application/json")
 
         self.assertEqual(result.status_code, 422)
         self.assertEqual(result.body, {"error": "invalid", "message": "Campos inválidos"})
@@ -245,4 +211,4 @@ class CatalogApiClientTests(unittest.TestCase):
         broken = CatalogApiClient(f"http://127.0.0.1:{self.port}", timeout_seconds=0.5)
 
         with self.assertRaises(CatalogApiUnavailable):
-            broken.delete_category("acc-1", "c9")
+            broken.list_categories("acc-1")

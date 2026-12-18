@@ -40,23 +40,8 @@ class _CatalogGateway:
     def list_categories(self, owner_account_id):
         return self._record("list_categories", owner_account_id)
 
-    def create_category(self, owner_account_id, body, content_type):
-        return self._record("create_category", owner_account_id, body, content_type)
-
-    def update_category(self, owner_account_id, category_id, body, content_type):
-        return self._record(
-            "update_category",
-            owner_account_id,
-            category_id,
-            body,
-            content_type,
-        )
-
-    def save_category_order(self, owner_account_id, body, content_type):
-        return self._record("save_category_order", owner_account_id, body, content_type)
-
-    def delete_category(self, owner_account_id, category_id):
-        return self._record("delete_category", owner_account_id, category_id)
+    def persist_categories(self, owner_account_id, body, content_type):
+        return self._record("persist_categories", owner_account_id, body, content_type)
 
 
 class PanelCategoryOperationTests(SimpleTestCase):
@@ -84,51 +69,7 @@ class PanelCategoryOperationTests(SimpleTestCase):
         self.assertEqual(response.json(), {"items": [{"id": "c1"}]})
         self.assertEqual(catalog.calls, [("list_categories", "acc-session")])
 
-    def test_create_category_forwards_owner_body_and_content_type(self):
-        catalog = _CatalogGateway(response=ServiceResponse(status_code=201, body={"id": "c1"}))
-        raw_body = b'{"name":"ropa","ownerAccountId":"intruso"}'
-
-        response = self._run(
-            "post",
-            "/panel/categories?ownerAccountId=intruso",
-            catalog,
-            data=raw_body,
-            content_type="application/json",
-        )
-
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(
-            catalog.calls,
-            [("create_category", "acc-session", raw_body, "application/json")],
-        )
-
-    def test_update_category_forwards_owner_id_body_and_content_type(self):
-        catalog = _CatalogGateway(response=ServiceResponse(status_code=200, body={"id": "c1"}))
-        raw_body = b'{"name":"nueva"}'
-
-        response = self._run(
-            "put",
-            "/panel/categories/c1",
-            catalog,
-            data=raw_body,
-            content_type="multipart/form-data; boundary=boundary",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            catalog.calls,
-            [
-                (
-                    "update_category",
-                    "acc-session",
-                    "c1",
-                    raw_body,
-                    "multipart/form-data; boundary=boundary",
-                )
-            ],
-        )
-
-    def test_save_category_order_forwards_owner_body_and_content_type(self):
+    def test_persist_categories_forwards_owner_body_and_content_type(self):
         catalog = _CatalogGateway(
             response=ServiceResponse(status_code=200, body=[{"id": "c1", "order": 1}])
         )
@@ -136,7 +77,7 @@ class PanelCategoryOperationTests(SimpleTestCase):
 
         response = self._run(
             "put",
-            "/panel/categories/order",
+            "/panel/categories/persist",
             catalog,
             data=raw_body,
             content_type="application/json",
@@ -146,31 +87,29 @@ class PanelCategoryOperationTests(SimpleTestCase):
         self.assertEqual(response.json(), [{"id": "c1", "order": 1}])
         self.assertEqual(
             catalog.calls,
-            [("save_category_order", "acc-session", raw_body, "application/json")],
+            [("persist_categories", "acc-session", raw_body, "application/json")],
         )
-
-    def test_delete_category_forwards_owner_id(self):
-        catalog = _CatalogGateway(response=ServiceResponse(status_code=204, body={}))
-
-        response = self._run("delete", "/panel/categories/c1", catalog)
-
-        self.assertEqual(response.status_code, 204)
-        self.assertEqual(catalog.calls, [("delete_category", "acc-session", "c1")])
 
     def test_catalog_client_error_is_propagated(self):
         catalog = _CatalogGateway(
             response=ServiceResponse(
-                status_code=404,
-                body={"error": "categoria_no_encontrada", "message": "No existe."},
+                status_code=409,
+                body={"error": "conflicto_de_categoria", "message": "No existe."},
             )
         )
 
-        response = self._run("delete", "/panel/categories/c1", catalog)
+        response = self._run(
+            "put",
+            "/panel/categories/persist",
+            catalog,
+            data=b"[]",
+            content_type="application/json",
+        )
 
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 409)
         self.assertEqual(
             response.json(),
-            {"error": "categoria_no_encontrada", "message": "No existe."},
+            {"error": "conflicto_de_categoria", "message": "No existe."},
         )
 
     def test_catalog_unavailable_is_503_and_keeps_cookie(self):
@@ -214,9 +153,9 @@ class PanelCategoryOperationTests(SimpleTestCase):
     )
     def test_cors_preflight_allows_panel_origin_with_credentials(self):
         response = self.client.options(
-            "/panel/categories",
+            "/panel/categories/persist",
             HTTP_ORIGIN="https://panel.example.com",
-            HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="PUT",
         )
 
         self.assertEqual(response.status_code, 200)

@@ -49,23 +49,8 @@ class _CatalogGateway:
     def list_categories(self, owner_account_id):
         return self._record("list_categories", owner_account_id)
 
-    def create_category(self, owner_account_id, body, content_type):
-        return self._record("create_category", owner_account_id, body, content_type)
-
-    def update_category(self, owner_account_id, category_id, body, content_type):
-        return self._record(
-            "update_category",
-            owner_account_id,
-            category_id,
-            body,
-            content_type,
-        )
-
-    def save_category_order(self, owner_account_id, body, content_type):
-        return self._record("save_category_order", owner_account_id, body, content_type)
-
-    def delete_category(self, owner_account_id, category_id):
-        return self._record("delete_category", owner_account_id, category_id)
+    def persist_categories(self, owner_account_id, body, content_type):
+        return self._record("persist_categories", owner_account_id, body, content_type)
 
 
 class _ProbeView(PanelCategorySessionGuardMixin, APIView):
@@ -90,7 +75,6 @@ class PanelCategoryViewSetTests(SimpleTestCase):
         *,
         session_gateway: _SessionGateway | None = None,
         cookie: str | None = "tok",
-        view_kwargs: dict | None = None,
         **request_kwargs,
     ):
         if cookie is not None:
@@ -109,7 +93,7 @@ class PanelCategoryViewSetTests(SimpleTestCase):
                 return_value=catalog_gateway,
             ),
         ):
-            return view(request, **(view_kwargs or {}))
+            return view(request)
 
     def test_list_forwards_session_owner(self):
         gateway = _CatalogGateway()
@@ -119,69 +103,14 @@ class PanelCategoryViewSetTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(gateway.calls, [("list_categories", "acc-1")])
 
-    def test_create_forwards_session_owner_body_and_content_type(self):
-        gateway = _CatalogGateway()
-        raw_body = b'{"name":"ropa","ownerAccountId":"intruso"}'
-
-        response = self._call(
-            "create",
-            "post",
-            "/categories?ownerAccountId=intruso",
-            gateway,
-            data=raw_body,
-            content_type="application/json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            gateway.calls,
-            [("create_category", "acc-1", raw_body, "application/json")],
-        )
-
-    def test_create_forwards_full_multipart_content_type(self):
-        gateway = _CatalogGateway()
-        raw_body = b"--boundary\r\nContent-Disposition: form-data;\r\n\r\nropa\r\n--boundary--"
-
-        response = self._call(
-            "create",
-            "post",
-            "/categories",
-            gateway,
-            data=raw_body,
-            content_type="multipart/form-data; boundary=boundary",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(gateway.calls[0][3], "multipart/form-data; boundary=boundary")
-
-    def test_update_forwards_id_body_and_content_type(self):
-        gateway = _CatalogGateway()
-        raw_body = b'{"name":"nueva"}'
-
-        response = self._call(
-            "update",
-            "put",
-            "/categories/c9",
-            gateway,
-            view_kwargs={"category_id": "c9"},
-            data=raw_body,
-            content_type="application/json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            gateway.calls,
-            [("update_category", "acc-1", "c9", raw_body, "application/json")],
-        )
-
-    def test_save_order_forwards_owner_body_and_content_type(self):
+    def test_persist_forwards_owner_body_and_content_type(self):
         gateway = _CatalogGateway()
         raw_body = b'[{"id":"c9","name":"Calzado","order":1}]'
 
         response = self._call(
-            "save_order",
+            "persist",
             "put",
-            "/categories/order",
+            "/categories/persist",
             gateway,
             data=raw_body,
             content_type="application/json",
@@ -190,22 +119,8 @@ class PanelCategoryViewSetTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             gateway.calls,
-            [("save_category_order", "acc-1", raw_body, "application/json")],
+            [("persist_categories", "acc-1", raw_body, "application/json")],
         )
-
-    def test_destroy_forwards_id(self):
-        gateway = _CatalogGateway()
-
-        response = self._call(
-            "destroy",
-            "delete",
-            "/categories/c9",
-            gateway,
-            view_kwargs={"category_id": "c9"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(gateway.calls, [("delete_category", "acc-1", "c9")])
 
     def test_missing_cookie_is_401_without_catalog_call(self):
         session = _SessionGateway(AccountSession(200, {}, False, None))
@@ -265,11 +180,12 @@ class PanelCategoryViewSetTests(SimpleTestCase):
         )
 
         response = self._call(
-            "destroy",
-            "delete",
-            "/categories/c9",
+            "persist",
+            "put",
+            "/categories/persist",
             gateway,
-            view_kwargs={"category_id": "c9"},
+            data=b"[]",
+            content_type="application/json",
         )
 
         self.assertEqual(response.status_code, 404)

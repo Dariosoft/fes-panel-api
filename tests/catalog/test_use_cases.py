@@ -105,26 +105,6 @@ class _CatalogGateway:
         self.calls.append(("list_categories", owner_account_id))
         return self._response
 
-    def create_category(
-        self, owner_account_id: str, body: bytes, content_type: str | None
-    ) -> ServiceResponse:
-        self.calls.append(("create_category", owner_account_id, body, content_type))
-        return self._response
-
-    def update_category(
-        self,
-        owner_account_id: str,
-        category_id: str,
-        body: bytes,
-        content_type: str | None,
-    ) -> ServiceResponse:
-        self.calls.append(("update_category", owner_account_id, category_id, body, content_type))
-        return self._response
-
-    def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
-        self.calls.append(("delete_category", owner_account_id, category_id))
-        return self._response
-
 
 class ProductUseCasesTests(unittest.TestCase):
     def test_list_products_forwards_owner(self):

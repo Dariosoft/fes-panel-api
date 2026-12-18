@@ -51,15 +51,6 @@ class _CatalogGateway:
     def list_categories(self, owner_account_id):
         return self._record("list_categories", owner_account_id)
 
-    def create_category(self, owner_account_id, body, content_type):
-        return self._record("create_category", owner_account_id, body, content_type)
-
-    def update_category(self, owner_account_id, category_id, body, content_type):
-        return self._record("update_category", owner_account_id, category_id, body, content_type)
-
-    def delete_category(self, owner_account_id, category_id):
-        return self._record("delete_category", owner_account_id, category_id)
-
 
 class PanelCatalogOperationTests(SimpleTestCase):
     def setUp(self):

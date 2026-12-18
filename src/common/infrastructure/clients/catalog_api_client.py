@@ -2,8 +2,7 @@ from urllib.parse import urlencode
 
 from common.contracts.catalog_api import (
     CATALOG_CATEGORIES_PATH,
-    CATALOG_CATEGORY_ITEM_PATH,
-    CATALOG_CATEGORY_ORDER_PATH,
+    CATALOG_CATEGORIES_PERSIST_PATH,
     CATALOG_PRODUCT_ITEM_PATH,
     CATALOG_PRODUCT_PUBLISH_PATH,
     CATALOG_PRODUCT_UNPUBLISH_PATH,
@@ -78,35 +77,15 @@ class CatalogApiClient:
     def list_categories(self, owner_account_id: str) -> ServiceResponse:
         return self._send("GET", CATALOG_CATEGORIES_PATH, owner_account_id)
 
-    def create_category(
+    def persist_categories(
         self,
         owner_account_id: str,
         body: bytes,
         content_type: str | None,
     ) -> ServiceResponse:
-        return self._send("POST", CATALOG_CATEGORIES_PATH, owner_account_id, body, content_type)
-
-    def update_category(
-        self,
-        owner_account_id: str,
-        category_id: str,
-        body: bytes,
-        content_type: str | None,
-    ) -> ServiceResponse:
-        path = CATALOG_CATEGORY_ITEM_PATH.format(category_id=category_id)
-        return self._send("PUT", path, owner_account_id, body, content_type)
-
-    def save_category_order(
-        self,
-        owner_account_id: str,
-        body: bytes,
-        content_type: str | None,
-    ) -> ServiceResponse:
-        return self._send("PUT", CATALOG_CATEGORY_ORDER_PATH, owner_account_id, body, content_type)
-
-    def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
-        path = CATALOG_CATEGORY_ITEM_PATH.format(category_id=category_id)
-        return self._send("DELETE", path, owner_account_id)
+        return self._send(
+            "PUT", CATALOG_CATEGORIES_PERSIST_PATH, owner_account_id, body, content_type
+        )
 
     #############################
     #         Privates          #

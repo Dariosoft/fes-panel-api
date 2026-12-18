@@ -44,30 +44,10 @@ class CatalogApiGateway(Protocol):
     def list_categories(self, owner_account_id: str) -> ServiceResponse:
         """List categories owned by the session account."""
 
-    def create_category(
+    def persist_categories(
         self,
         owner_account_id: str,
         body: bytes,
         content_type: str | None,
     ) -> ServiceResponse:
-        """Create a category for the session account."""
-
-    def update_category(
-        self,
-        owner_account_id: str,
-        category_id: str,
-        body: bytes,
-        content_type: str | None,
-    ) -> ServiceResponse:
-        """Update a category owned by the session account."""
-
-    def save_category_order(
-        self,
-        owner_account_id: str,
-        body: bytes,
-        content_type: str | None,
-    ) -> ServiceResponse:
-        """Save the ordered categories of the session account."""
-
-    def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
-        """Delete a category owned by the session account."""
+        """Persist the visible category state of the session account."""

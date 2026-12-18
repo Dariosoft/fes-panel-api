@@ -5,17 +5,12 @@ from categories.api.views import PanelCategoryViewSet
 urlpatterns = [
     path(
         "",
-        PanelCategoryViewSet.as_view({"get": "list", "post": "create"}),
+        PanelCategoryViewSet.as_view({"get": "list"}),
         name="panel-categories",
     ),
     path(
-        "/order",
-        PanelCategoryViewSet.as_view({"put": "save_order"}),
-        name="panel-category-order",
-    ),
-    path(
-        "/<str:category_id>",
-        PanelCategoryViewSet.as_view({"put": "update", "delete": "destroy"}),
-        name="panel-category",
+        "/persist",
+        PanelCategoryViewSet.as_view({"put": "persist"}),
+        name="panel-categories-persist",
     ),
 ]

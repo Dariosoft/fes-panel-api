@@ -14,22 +14,13 @@ class PanelCategoryUrlTests(SimpleTestCase):
 
         self.assertIs(match.func.cls, PanelCategoryViewSet)
         self.assertEqual(match.func.actions["get"], "list")
-        self.assertEqual(match.func.actions["post"], "create")
 
-    def test_category_order_route(self):
-        match = resolve("/panel/categories/order")
+    def test_category_persist_route(self):
+        match = resolve("/panel/categories/persist")
 
         self.assertIs(match.func.cls, PanelCategoryViewSet)
-        self.assertEqual(match.func.actions["put"], "save_order")
+        self.assertEqual(match.func.actions["put"], "persist")
         self.assertEqual(match.kwargs, {})
-
-    def test_category_item_routes(self):
-        match = resolve("/panel/categories/c1")
-
-        self.assertIs(match.func.cls, PanelCategoryViewSet)
-        self.assertEqual(match.func.actions["put"], "update")
-        self.assertEqual(match.func.actions["delete"], "destroy")
-        self.assertEqual(match.kwargs, {"category_id": "c1"})
 
     def test_existing_routes_are_preserved(self):
         self.assertEqual(resolve("/panel/identity/session").url_name, "panel-session")

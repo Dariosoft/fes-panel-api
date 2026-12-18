@@ -63,26 +63,9 @@ class FakeCatalogGateway:
     def list_categories(self, owner_account_id: str) -> ServiceResponse:
         return self._response()
 
-    def create_category(
+    def persist_categories(
         self, owner_account_id: str, body: bytes, content_type: str | None
     ) -> ServiceResponse:
-        return self._response()
-
-    def update_category(
-        self,
-        owner_account_id: str,
-        category_id: str,
-        body: bytes,
-        content_type: str | None,
-    ) -> ServiceResponse:
-        return self._response()
-
-    def save_category_order(
-        self, owner_account_id: str, body: bytes, content_type: str | None
-    ) -> ServiceResponse:
-        return self._response()
-
-    def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
         return self._response()
 
 
@@ -98,15 +81,6 @@ class CategoryPortsTests(unittest.TestCase):
         self.assertIsInstance(catalog_gateway.list_products("acc-1"), ServiceResponse)
         self.assertIsInstance(catalog_gateway.list_categories("acc-1"), ServiceResponse)
         self.assertIsInstance(
-            catalog_gateway.create_category("acc-1", b"{}", "application/json"),
+            catalog_gateway.persist_categories("acc-1", b"[]", "application/json"),
             ServiceResponse,
         )
-        self.assertIsInstance(
-            catalog_gateway.update_category("acc-1", "c1", b"{}", "application/json"),
-            ServiceResponse,
-        )
-        self.assertIsInstance(
-            catalog_gateway.save_category_order("acc-1", b"[]", "application/json"),
-            ServiceResponse,
-        )
-        self.assertIsInstance(catalog_gateway.delete_category("acc-1", "c1"), ServiceResponse)

@@ -52,23 +52,6 @@ class FakeCatalogGateway:
     def list_categories(self, owner_account_id: str) -> ServiceResponse:
         return self._response()
 
-    def create_category(
-        self, owner_account_id: str, body: bytes, content_type: str | None
-    ) -> ServiceResponse:
-        return self._response()
-
-    def update_category(
-        self,
-        owner_account_id: str,
-        category_id: str,
-        body: bytes,
-        content_type: str | None,
-    ) -> ServiceResponse:
-        return self._response()
-
-    def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
-        return self._response()
-
 
 class CatalogPortsTests(unittest.TestCase):
     def test_fakes_implement_ports(self):
