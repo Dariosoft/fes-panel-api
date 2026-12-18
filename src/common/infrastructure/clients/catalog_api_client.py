@@ -1,6 +1,8 @@
 from urllib.parse import urlencode
 
 from common.contracts.catalog_api import (
+    CATALOG_CATEGORIES_PATH,
+    CATALOG_CATEGORIES_PERSIST_PATH,
     CATALOG_PRODUCT_ITEM_PATH,
     CATALOG_PRODUCT_PUBLISH_PATH,
     CATALOG_PRODUCT_UNPUBLISH_PATH,
@@ -18,6 +20,10 @@ class CatalogApiClient:
     def __init__(self, base_url: str, timeout_seconds: float) -> None:
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
+
+    #############################
+    #      ProductController    #
+    #############################
 
     def list_products(self, owner_account_id: str, name: str | None = None) -> ServiceResponse:
         return self._send("GET", CATALOG_PRODUCTS_PATH, owner_account_id, name=name)
@@ -44,6 +50,10 @@ class CatalogApiClient:
         path = CATALOG_PRODUCT_ITEM_PATH.format(product_id=product_id)
         return self._send("DELETE", path, owner_account_id)
 
+    #############################
+    #    PublicationController  #
+    #############################
+
     def publish(self, owner_account_id: str, product_id: str) -> ServiceResponse:
         path = CATALOG_PRODUCT_PUBLISH_PATH.format(product_id=product_id)
         return self._send("POST", path, owner_account_id)
@@ -59,6 +69,27 @@ class CatalogApiClient:
         content_type: str | None,
     ) -> ServiceResponse:
         return self._send("POST", CATALOG_PUBLISH_PATH, owner_account_id, body, content_type)
+
+    #############################
+    #     CategoryController    #
+    #############################
+
+    def list_categories(self, owner_account_id: str) -> ServiceResponse:
+        return self._send("GET", CATALOG_CATEGORIES_PATH, owner_account_id)
+
+    def persist_categories(
+        self,
+        owner_account_id: str,
+        body: bytes,
+        content_type: str | None,
+    ) -> ServiceResponse:
+        return self._send(
+            "PUT", CATALOG_CATEGORIES_PERSIST_PATH, owner_account_id, body, content_type
+        )
+
+    #############################
+    #         Privates          #
+    #############################
 
     def _send(
         self,

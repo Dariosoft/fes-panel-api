@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from common.contracts.account_api import SESSION_COOKIE_NAME
 from common.dtos import AccountSession, ServiceResponse
+from common.errors import CatalogApiUnavailable
 
 
 class _SessionGateway:
@@ -15,12 +16,15 @@ class _SessionGateway:
 
 
 class _CatalogGateway:
-    def __init__(self, response: ServiceResponse | None = None):
+    def __init__(self, response: ServiceResponse | None = None, error: Exception | None = None):
         self._response = response or ServiceResponse(status_code=200, body={"ok": True})
+        self._error = error
         self.calls: list[tuple] = []
 
     def _record(self, name, *args):
         self.calls.append((name, *args))
+        if self._error:
+            raise self._error
         return self._response
 
     def list_products(self, owner_account_id, name=None):
@@ -43,6 +47,9 @@ class _CatalogGateway:
 
     def publish_catalog(self, owner_account_id, body, content_type):
         return self._record("publish_catalog", owner_account_id, body, content_type)
+
+    def list_categories(self, owner_account_id):
+        return self._record("list_categories", owner_account_id)
 
 
 class PanelCatalogOperationTests(SimpleTestCase):
@@ -157,3 +164,93 @@ class PanelCatalogOperationTests(SimpleTestCase):
         catalog_app = apps.get_app_config("catalog")
         self.assertEqual(list(catalog_app.get_models()), [])
         self.assertFalse((Path(catalog_app.path) / "migrations").exists())
+
+    def test_create_product_forwards_category_fields_verbatim(self):
+        catalog = _CatalogGateway(response=ServiceResponse(status_code=201, body={"id": "p1"}))
+        raw_body = b'{"name":"camisa","categoryId":"c1","categoryName":"Ropa"}'
+
+        response = self._run(
+            "post",
+            "/panel/catalog/products",
+            catalog,
+            data=raw_body,
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            catalog.calls,
+            [("create_product", "acc-session", raw_body, "application/json")],
+        )
+
+    def test_update_product_forwards_category_fields_verbatim(self):
+        catalog = _CatalogGateway(response=ServiceResponse(status_code=200, body={"id": "p1"}))
+        raw_body = b'{"name":"camisa","categoryId":"c2","categoryName":"Nueva ropa"}'
+
+        response = self._run(
+            "put",
+            "/panel/catalog/products/p1",
+            catalog,
+            data=raw_body,
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            catalog.calls,
+            [("update_product", "acc-session", "p1", raw_body, "application/json")],
+        )
+
+    def test_product_response_returns_category_verbatim(self):
+        body = {
+            "id": "p1",
+            "name": "camisa",
+            "category": {"id": "c1", "name": "Ropa", "deep": {"active": True}},
+        }
+        catalog = _CatalogGateway(response=ServiceResponse(status_code=201, body=body))
+
+        response = self._run(
+            "post",
+            "/panel/catalog/products",
+            catalog,
+            data={"name": "camisa", "categoryId": "c1", "categoryName": "Ropa"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json(), body)
+
+    def test_product_with_unknown_category_propagates_4xx_verbatim(self):
+        error_body = {
+            "error": "categoria_invalida",
+            "message": "La categoría no existe.",
+        }
+        catalog = _CatalogGateway(response=ServiceResponse(status_code=422, body=error_body))
+
+        response = self._run(
+            "post",
+            "/panel/catalog/products",
+            catalog,
+            data={"name": "camisa", "categoryId": "c-missing", "categoryName": "Otra"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json(), error_body)
+
+    def test_product_catalog_unavailable_is_503_and_keeps_cookie(self):
+        catalog = _CatalogGateway(error=CatalogApiUnavailable())
+
+        response = self._run("get", "/panel/catalog/products", catalog)
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json(),
+            {
+                "error": "servicio_no_disponible",
+                "message": "El servicio de catálogo no está disponible. "
+                "Inténtalo de nuevo más tarde.",
+            },
+        )
+        self.assertNotIn(SESSION_COOKIE_NAME, response.cookies)
+        self.assertEqual(self.client.cookies[SESSION_COOKIE_NAME].value, "tok")

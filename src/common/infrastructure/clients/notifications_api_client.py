@@ -12,6 +12,10 @@ class NotificationsApiClient:
     def __init__(self, base_url: str) -> None:
         self._base_url = base_url.rstrip("/")
 
+    #############################
+    #       FeedController      #
+    #############################
+
     def open_feed(self, tenant_id: str) -> IO[bytes]:
         params = urlencode({TENANT_ID_QUERY_PARAM: tenant_id})
         url = f"{self._base_url}{NOTIFICATIONS_FEED_PATH}?{params}"

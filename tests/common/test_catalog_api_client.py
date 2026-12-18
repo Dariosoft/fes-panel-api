@@ -165,3 +165,50 @@ class CatalogApiClientTests(unittest.TestCase):
 
         with self.assertRaises(CatalogApiUnavailable):
             broken.list_products("acc-1")
+
+    def test_list_categories_uses_collection_path_and_session_owner(self):
+        _Handler.body = {"items": []}
+
+        result = self.client.list_categories("acc-1")
+
+        self.assertEqual(_Handler.last_method, "GET")
+        self.assertEqual(_Handler.last_path, "/catalog/categories")
+        self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.body, {"items": []})
+
+    def test_persist_categories_uses_persist_path_and_forwards_body(self):
+        raw_body = b'[{"id":"c1","name":"Ropa","order":1}]'
+        _Handler.body = [{"id": "c1"}]
+
+        result = self.client.persist_categories("acc-1", raw_body, "application/json")
+
+        self.assertEqual(_Handler.last_method, "PUT")
+        self.assertEqual(_Handler.last_path, "/catalog/categories/persist")
+        self.assertEqual(_Handler.last_query["ownerAccountId"], ["acc-1"])
+        self.assertEqual(_Handler.last_body, raw_body)
+        self.assertEqual(_Handler.last_content_type, "application/json")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.body, [{"id": "c1"}])
+
+    def test_category_client_error_is_proxied_with_status_and_body(self):
+        _Handler.status = 422
+        _Handler.body = {"error": "invalid", "message": "Campos inválidos"}
+
+        result = self.client.persist_categories("acc-1", b"[]", "application/json")
+
+        self.assertEqual(result.status_code, 422)
+        self.assertEqual(result.body, {"error": "invalid", "message": "Campos inválidos"})
+
+    def test_category_server_error_maps_to_unavailable(self):
+        _Handler.status = 503
+
+        with self.assertRaises(CatalogApiUnavailable):
+            self.client.list_categories("acc-1")
+
+    def test_category_connection_failure_maps_to_unavailable(self):
+        self.server.shutdown()
+        broken = CatalogApiClient(f"http://127.0.0.1:{self.port}", timeout_seconds=0.5)
+
+        with self.assertRaises(CatalogApiUnavailable):
+            broken.list_categories("acc-1")

@@ -49,6 +49,9 @@ class FakeCatalogGateway:
     ) -> ServiceResponse:
         return self._response()
 
+    def list_categories(self, owner_account_id: str) -> ServiceResponse:
+        return self._response()
+
 
 class CatalogPortsTests(unittest.TestCase):
     def test_fakes_implement_ports(self):

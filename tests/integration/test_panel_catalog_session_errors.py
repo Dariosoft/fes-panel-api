@@ -54,6 +54,9 @@ class _CatalogGateway:
     def publish_catalog(self, owner_account_id, body, content_type):
         return self._record("publish_catalog", owner_account_id, body, content_type)
 
+    def list_categories(self, owner_account_id):
+        return self._record("list_categories", owner_account_id)
+
 
 class PanelCatalogSessionErrorTests(SimpleTestCase):
     def setUp(self):

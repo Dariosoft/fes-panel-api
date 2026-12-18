@@ -101,6 +101,10 @@ class _CatalogGateway:
         self.calls.append(("publish_catalog", owner_account_id, body, content_type))
         return self._response
 
+    def list_categories(self, owner_account_id: str) -> ServiceResponse:
+        self.calls.append(("list_categories", owner_account_id))
+        return self._response
+
 
 class ProductUseCasesTests(unittest.TestCase):
     def test_list_products_forwards_owner(self):

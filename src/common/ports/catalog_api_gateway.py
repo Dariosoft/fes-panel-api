@@ -40,3 +40,14 @@ class CatalogApiGateway(Protocol):
         content_type: str | None,
     ) -> ServiceResponse:
         """Publish the catalog set sent by the client for the session account."""
+
+    def list_categories(self, owner_account_id: str) -> ServiceResponse:
+        """List categories owned by the session account."""
+
+    def persist_categories(
+        self,
+        owner_account_id: str,
+        body: bytes,
+        content_type: str | None,
+    ) -> ServiceResponse:
+        """Persist the visible category state of the session account."""

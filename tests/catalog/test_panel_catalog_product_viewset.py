@@ -44,6 +44,9 @@ class _CatalogGateway:
     def unpublish(self, owner_account_id, product_id):
         return self._record("unpublish", owner_account_id, product_id)
 
+    def list_categories(self, owner_account_id):
+        return self._record("list_categories", owner_account_id)
+
 
 class PanelCatalogProductViewSetTests(SimpleTestCase):
     def setUp(self):

@@ -16,14 +16,26 @@ class AnalyticsApiClient:
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
 
+    #############################
+    #     TimelineController    #
+    #############################
+
     def timeline(self, tenant_id: str, order_id: str | None = None) -> ServiceResponse:
         params = {TENANT_ID_QUERY_PARAM: tenant_id}
         if order_id:
             params[ORDER_ID_QUERY_PARAM] = order_id
         return self._get(ANALYTICS_TIMELINE_PATH, params)
 
+    #############################
+    #      MetricsController    #
+    #############################
+
     def metrics(self, tenant_id: str) -> ServiceResponse:
         return self._get(ANALYTICS_METRICS_PATH, {TENANT_ID_QUERY_PARAM: tenant_id})
+
+    #############################
+    #         Privates          #
+    #############################
 
     def _get(self, path: str, params: dict[str, str]) -> ServiceResponse:
         call = JsonRequest(
