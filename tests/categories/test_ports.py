@@ -29,7 +29,13 @@ class FakeCatalogGateway:
     def _response(self) -> ServiceResponse:
         return ServiceResponse(status_code=200, body={})
 
-    def list_products(self, owner_account_id: str, name: str | None = None) -> ServiceResponse:
+    def list_products(
+        self,
+        owner_account_id: str,
+        name: str | None = None,
+        page: str | None = None,
+        size: str | None = None,
+    ) -> ServiceResponse:
         return self._response()
 
     def create_product(

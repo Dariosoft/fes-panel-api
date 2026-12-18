@@ -20,7 +20,11 @@ class PanelCatalogProductViewSet(PanelSessionGuardMixin, ViewSet):
 
     def list(self, request: Request) -> Response:
         name = request.query_params.get("name")
-        return self._forward(lambda gateway: list_products(gateway, self.owner_account_id, name))
+        page = request.query_params.get("page")
+        size = request.query_params.get("size")
+        return self._forward(
+            lambda gateway: list_products(gateway, self.owner_account_id, name, page, size)
+        )
 
     def create(self, request: Request) -> Response:
         return self._forward(
