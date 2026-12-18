@@ -192,6 +192,10 @@ Only place code here when it is truly shared across modules.
   `common/contracts/`, `common/dtos/`, `common/errors/`, and `common/ports/`.
 - Put concrete outbound clients only under `common/infrastructure/clients/`; modules
   consume their common ports and never define duplicate microservice clients.
+- In each outbound client, group public methods by the Java controller they call
+  using comment section banners, and place shared private helpers under a final
+  `Privates` section; apply this rule when adding actions to existing clients or
+  creating new ones.
 - Build shared clients from Django settings only in
   `common/infrastructure/client_factory.py`; modules import those factory functions
   instead of defining local gateway builders or helpers.

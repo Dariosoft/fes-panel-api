@@ -18,6 +18,10 @@ class AccountApiClient:
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
 
+    #############################
+    #     SessionController     #
+    #############################
+
     def get_session(self, fes_session: str | None) -> AccountSession:
         status_code, response_body = self._request("GET", ACCOUNT_SESSION_PATH, fes_session)
         body = cast(dict[str, Any], response_body)
@@ -37,6 +41,10 @@ class AccountApiClient:
             had_active_session=bool(fes_session),
         )
 
+    #############################
+    #       ShopController      #
+    #############################
+
     def get_shop(self, fes_session: str | None) -> ServiceResponse:
         status_code, response_body = self._request("GET", ACCOUNT_SHOP_PATH, fes_session)
         return ServiceResponse(status_code=status_code, body=response_body)
@@ -55,6 +63,10 @@ class AccountApiClient:
             content_type=content_type,
         )
         return ServiceResponse(status_code=status_code, body=response_body)
+
+    #############################
+    #         Privates          #
+    #############################
 
     def _request(
         self,

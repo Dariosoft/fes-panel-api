@@ -22,6 +22,10 @@ class CatalogApiClient:
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
 
+    #############################
+    #      ProductController    #
+    #############################
+
     def list_products(self, owner_account_id: str, name: str | None = None) -> ServiceResponse:
         return self._send("GET", CATALOG_PRODUCTS_PATH, owner_account_id, name=name)
 
@@ -47,6 +51,10 @@ class CatalogApiClient:
         path = CATALOG_PRODUCT_ITEM_PATH.format(product_id=product_id)
         return self._send("DELETE", path, owner_account_id)
 
+    #############################
+    #    PublicationController  #
+    #############################
+
     def publish(self, owner_account_id: str, product_id: str) -> ServiceResponse:
         path = CATALOG_PRODUCT_PUBLISH_PATH.format(product_id=product_id)
         return self._send("POST", path, owner_account_id)
@@ -62,6 +70,10 @@ class CatalogApiClient:
         content_type: str | None,
     ) -> ServiceResponse:
         return self._send("POST", CATALOG_PUBLISH_PATH, owner_account_id, body, content_type)
+
+    #############################
+    #     CategoryController    #
+    #############################
 
     def list_categories(self, owner_account_id: str) -> ServiceResponse:
         return self._send("GET", CATALOG_CATEGORIES_PATH, owner_account_id)
@@ -95,6 +107,10 @@ class CatalogApiClient:
     def delete_category(self, owner_account_id: str, category_id: str) -> ServiceResponse:
         path = CATALOG_CATEGORY_ITEM_PATH.format(category_id=category_id)
         return self._send("DELETE", path, owner_account_id)
+
+    #############################
+    #         Privates          #
+    #############################
 
     def _send(
         self,
