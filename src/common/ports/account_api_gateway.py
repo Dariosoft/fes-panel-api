@@ -1,6 +1,11 @@
 from typing import Protocol
 
-from common.dtos import AccountLogout, AccountSession, ServiceResponse
+from common.dtos import (
+    AccountIdentityResponse,
+    AccountLogout,
+    AccountSession,
+    ServiceResponse,
+)
 
 
 class AccountApiGateway(Protocol):
@@ -20,3 +25,23 @@ class AccountApiGateway(Protocol):
         content_type: str | None,
     ) -> ServiceResponse:
         """Create or replace the current account shop in the account API."""
+
+    def register(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        """Forward a manual account registration to the account API."""
+
+    def login(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        """Forward a password login to the account API."""
+
+    def verify_email(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        """Forward an email verification to the account API."""
+
+    def resend_verification(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        """Forward a verification email resend to the account API."""
+
+    def request_password_reset(
+        self, body: bytes, content_type: str | None
+    ) -> AccountIdentityResponse:
+        """Forward a password reset request to the account API."""
+
+    def reset_password(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        """Forward a password reset confirmation to the account API."""

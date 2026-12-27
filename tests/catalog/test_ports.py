@@ -1,6 +1,6 @@
 import unittest
 
-from common.dtos import AccountLogout, AccountSession, ServiceResponse
+from common.dtos import AccountIdentityResponse, AccountLogout, AccountSession, ServiceResponse
 from common.ports import AccountApiGateway, CatalogApiGateway
 
 
@@ -12,6 +12,47 @@ class FakeAccountApiGateway:
 
     def logout(self, fes_session: str | None) -> AccountLogout:
         raise AssertionError("logout should not be called")
+
+    def get_shop(self, fes_session: str | None) -> ServiceResponse:
+        raise AssertionError("get_shop should not be called")
+
+    def save_shop(
+        self,
+        fes_session: str | None,
+        body: bytes,
+        content_type: str | None,
+    ) -> ServiceResponse:
+        raise AssertionError("save_shop should not be called")
+
+    def register(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        raise AssertionError("register should not be called")
+
+    def login(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        raise AssertionError("login should not be called")
+
+    def verify_email(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        raise AssertionError("verify_email should not be called")
+
+    def resend_verification(
+        self,
+        body: bytes,
+        content_type: str | None,
+    ) -> AccountIdentityResponse:
+        raise AssertionError("resend_verification should not be called")
+
+    def request_password_reset(
+        self,
+        body: bytes,
+        content_type: str | None,
+    ) -> AccountIdentityResponse:
+        raise AssertionError("request_password_reset should not be called")
+
+    def reset_password(
+        self,
+        body: bytes,
+        content_type: str | None,
+    ) -> AccountIdentityResponse:
+        raise AssertionError("reset_password should not be called")
 
 
 class FakeCatalogGateway:

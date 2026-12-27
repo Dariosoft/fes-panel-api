@@ -1,10 +1,21 @@
+import json
 import unittest
 from urllib.parse import parse_qs, urlparse
 
-from common.dtos import AccountLogout, AccountSession
+from common.dtos import AccountIdentityResponse, AccountLogout, AccountSession
 from common.errors import AccountApiUnavailable
 from identity.navigation import build_google_login_redirect_url
-from identity.use_cases import logout_panel_session, resolve_panel_session
+from identity.use_cases import (
+    login_account,
+    logout_panel_session,
+    register_account,
+    request_password_reset,
+    resend_verification_email,
+    reset_password,
+    resolve_panel_session,
+    verify_email,
+)
+from identity.use_cases.identity_request_body import with_panel_return_to
 
 
 class BuildGoogleLoginRedirectTests(unittest.TestCase):
@@ -43,6 +54,248 @@ class BuildGoogleLoginRedirectTests(unittest.TestCase):
                 parse_qs(parsed.query)["return_to"],
                 ["https://panel.example.com"],
             )
+
+
+class WithPanelReturnToTests(unittest.TestCase):
+    origin = "https://panel.example.com"
+
+    def test_rewrites_only_return_to_and_keeps_other_fields_and_content_type(self):
+        body = json.dumps(
+            {"email": "a@b.c", "password": "secret", "return_to": "/catalog?page=2"}
+        ).encode("utf-8")
+        content_type = "application/json; charset=utf-8"
+
+        forwarded_body, forwarded_content_type = with_panel_return_to(
+            body,
+            content_type,
+            "https://panel.example.com/",
+        )
+
+        self.assertEqual(forwarded_content_type, content_type)
+        self.assertEqual(
+            json.loads(forwarded_body),
+            {
+                "email": "a@b.c",
+                "password": "secret",
+                "return_to": "https://panel.example.com/catalog?page=2",
+            },
+        )
+
+    def test_missing_return_to_uses_public_origin(self):
+        body = b'{"email":"a@b.c"}'
+
+        forwarded_body, _ = with_panel_return_to(body, "application/json", self.origin)
+
+        self.assertEqual(
+            json.loads(forwarded_body)["return_to"],
+            "https://panel.example.com",
+        )
+
+    def test_unsafe_return_to_values_use_public_origin(self):
+        for unsafe in (
+            "https://evil.example/catalog",
+            "//evil.example/catalog",
+            "catalog",
+            "",
+            123,
+        ):
+            with self.subTest(return_to=unsafe):
+                body = json.dumps({"return_to": unsafe}).encode("utf-8")
+
+                forwarded_body, _ = with_panel_return_to(
+                    body,
+                    "application/json",
+                    self.origin,
+                )
+
+                self.assertEqual(
+                    json.loads(forwarded_body)["return_to"],
+                    "https://panel.example.com",
+                )
+
+    def test_detects_json_content_type_with_parameters_and_case(self):
+        body = b'{"email":"a@b.c","return_to":"/pedidos"}'
+
+        forwarded_body, forwarded_content_type = with_panel_return_to(
+            body,
+            "Application/JSON ; charset=UTF-8",
+            self.origin,
+        )
+
+        self.assertEqual(forwarded_content_type, "Application/JSON ; charset=UTF-8")
+        self.assertEqual(
+            json.loads(forwarded_body)["return_to"],
+            "https://panel.example.com/pedidos",
+        )
+
+    def test_non_object_or_invalid_json_is_forwarded_unchanged(self):
+        for raw in (b'["/catalog"]', b'"text"', b"123", b"not-json"):
+            with self.subTest(body=raw):
+                forwarded_body, forwarded_content_type = with_panel_return_to(
+                    raw,
+                    "application/json",
+                    self.origin,
+                )
+
+                self.assertEqual(forwarded_body, raw)
+                self.assertEqual(forwarded_content_type, "application/json")
+
+    def test_non_json_content_type_is_forwarded_unchanged(self):
+        body = b'{"email":"a@b.c","return_to":"/pedidos"}'
+        for content_type in (None, "text/plain", "application/x-www-form-urlencoded"):
+            with self.subTest(content_type=content_type):
+                forwarded_body, forwarded_content_type = with_panel_return_to(
+                    body,
+                    content_type,
+                    self.origin,
+                )
+
+                self.assertEqual(forwarded_body, body)
+                self.assertEqual(forwarded_content_type, content_type)
+
+
+class _IdentityGateway:
+    def __init__(
+        self,
+        response: AccountIdentityResponse | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self.response = response or AccountIdentityResponse(
+            status_code=200,
+            body={"ok": True},
+        )
+        self._error = error
+        self.calls: list[tuple[str, bytes, str | None]] = []
+
+    def register(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        return self._call("register", body, content_type)
+
+    def login(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        return self._call("login", body, content_type)
+
+    def verify_email(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+        return self._call("verify_email", body, content_type)
+
+    def resend_verification(
+        self,
+        body: bytes,
+        content_type: str | None,
+    ) -> AccountIdentityResponse:
+        return self._call("resend_verification", body, content_type)
+
+    def request_password_reset(
+        self,
+        body: bytes,
+        content_type: str | None,
+    ) -> AccountIdentityResponse:
+        return self._call("request_password_reset", body, content_type)
+
+    def reset_password(
+        self,
+        body: bytes,
+        content_type: str | None,
+    ) -> AccountIdentityResponse:
+        return self._call("reset_password", body, content_type)
+
+    def _call(
+        self,
+        method_name: str,
+        body: bytes,
+        content_type: str | None,
+    ) -> AccountIdentityResponse:
+        self.calls.append((method_name, body, content_type))
+        if self._error:
+            raise self._error
+        return self.response
+
+
+class IdentityUseCaseTests(unittest.TestCase):
+    origin = "https://panel.example.com"
+    flows_with_return_to = (
+        (register_account, "register"),
+        (resend_verification_email, "resend_verification"),
+        (request_password_reset, "request_password_reset"),
+    )
+    flows_without_return_to = (
+        (login_account, "login"),
+        (verify_email, "verify_email"),
+        (reset_password, "reset_password"),
+    )
+
+    def test_flows_with_return_to_rewrite_body_and_delegate(self):
+        body = json.dumps({"email": "a@b.c", "return_to": "/pedidos"}).encode("utf-8")
+        for use_case, method_name in self.flows_with_return_to:
+            with self.subTest(flow=method_name):
+                gateway = _IdentityGateway()
+
+                result = use_case(gateway, body, "application/json", self.origin)
+
+                self.assertIs(result, gateway.response)
+                self.assertEqual(len(gateway.calls), 1)
+                called_name, forwarded_body, forwarded_content_type = gateway.calls[0]
+                self.assertEqual(called_name, method_name)
+                self.assertEqual(forwarded_content_type, "application/json")
+                self.assertEqual(
+                    json.loads(forwarded_body),
+                    {"email": "a@b.c", "return_to": "https://panel.example.com/pedidos"},
+                )
+
+    def test_flows_with_return_to_keep_non_json_body_intact(self):
+        body = b"email=a%40b.c"
+        content_type = "application/x-www-form-urlencoded"
+        for use_case, method_name in self.flows_with_return_to:
+            with self.subTest(flow=method_name):
+                gateway = _IdentityGateway()
+
+                use_case(gateway, body, content_type, self.origin)
+
+                self.assertEqual(gateway.calls, [(method_name, body, content_type)])
+
+    def test_flows_without_return_to_forward_body_intact(self):
+        body = b'{"email":"a@b.c","password":"secret","return_to":"/sin-reescribir"}'
+        content_type = "application/json"
+        for use_case, method_name in self.flows_without_return_to:
+            with self.subTest(flow=method_name):
+                gateway = _IdentityGateway()
+
+                result = use_case(gateway, body, content_type)
+
+                self.assertIs(result, gateway.response)
+                self.assertEqual(gateway.calls, [(method_name, body, content_type)])
+
+    def test_all_flows_propagate_account_api_unavailable(self):
+        error = AccountApiUnavailable("down")
+        body = b"{}"
+        for use_case, method_name in self.flows_with_return_to:
+            with (
+                self.subTest(flow=method_name),
+                self.assertRaises(AccountApiUnavailable),
+            ):
+                use_case(_IdentityGateway(error=error), body, "application/json", self.origin)
+        for use_case, method_name in self.flows_without_return_to:
+            with (
+                self.subTest(flow=method_name),
+                self.assertRaises(AccountApiUnavailable),
+            ):
+                use_case(_IdentityGateway(error=error), body, "application/json")
+
+    def test_all_flows_translate_unexpected_failures(self):
+        error = RuntimeError("boom")
+        body = b"{}"
+        for use_case, method_name in self.flows_with_return_to:
+            with (
+                self.subTest(flow=method_name),
+                self.assertRaises(AccountApiUnavailable) as context,
+            ):
+                use_case(_IdentityGateway(error=error), body, "application/json", self.origin)
+            self.assertIs(context.exception.__cause__, error)
+        for use_case, method_name in self.flows_without_return_to:
+            with (
+                self.subTest(flow=method_name),
+                self.assertRaises(AccountApiUnavailable) as context,
+            ):
+                use_case(_IdentityGateway(error=error), body, "application/json")
+            self.assertIs(context.exception.__cause__, error)
 
 
 class ResolvePanelSessionTests(unittest.TestCase):

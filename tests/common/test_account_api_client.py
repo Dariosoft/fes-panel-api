@@ -2,18 +2,22 @@ import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import patch
 
 from common.contracts.account_api import SESSION_COOKIE_NAME
 from common.errors import AccountApiUnavailable
+from common.http import JsonHttpResponse, JsonRequest
 from common.infrastructure.clients import AccountApiClient
 
 
 class _Handler(BaseHTTPRequestHandler):
     responses: dict[str, tuple[int, dict]] = {}
+    last_method: str | None = None
     last_cookie: str | None = None
     last_path: str | None = None
     last_body: bytes = b""
     last_content_type: str | None = None
+    set_cookie_headers: list[str] = []
 
     def log_message(self, *args) -> None:
         return
@@ -28,6 +32,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._handle("PUT")
 
     def _handle(self, method: str) -> None:
+        _Handler.last_method = method
         _Handler.last_cookie = self.headers.get("Cookie")
         _Handler.last_path = self.path
         _Handler.last_content_type = self.headers.get("Content-Type")
@@ -39,6 +44,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
+        for cookie in _Handler.set_cookie_headers:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -46,10 +53,12 @@ class _Handler(BaseHTTPRequestHandler):
 class AccountApiClientTests(unittest.TestCase):
     def setUp(self):
         _Handler.responses = {}
+        _Handler.last_method = None
         _Handler.last_cookie = None
         _Handler.last_path = None
         _Handler.last_body = b""
         _Handler.last_content_type = None
+        _Handler.set_cookie_headers = []
         self.server = HTTPServer(("127.0.0.1", 0), _Handler)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -165,3 +174,101 @@ class AccountApiClientTests(unittest.TestCase):
 
         with self.assertRaises(AccountApiUnavailable):
             broken.get_shop("x")
+
+    def test_identity_methods_post_body_and_content_type_to_matching_paths(self):
+        cases = [
+            ("register", "/accounts/register", 201),
+            ("login", "/accounts/login", 200),
+            ("verify_email", "/accounts/verify-email", 200),
+            ("resend_verification", "/accounts/verify-email/resend", 200),
+            ("request_password_reset", "/accounts/password/forgot", 200),
+            ("reset_password", "/accounts/password/reset", 200),
+        ]
+        body = b'{"email":"a@b.c","password":"secret","return_to":"https://panel.example.com"}'
+        content_type = "application/json; charset=utf-8"
+        for method_name, path, status in cases:
+            with self.subTest(method=method_name):
+                response_body = {"flow": method_name}
+                _Handler.responses[f"POST {path}"] = (status, response_body)
+
+                result = getattr(self.client, method_name)(body, content_type)
+
+                self.assertEqual(result.status_code, status)
+                self.assertEqual(result.body, response_body)
+                self.assertEqual(result.fes_session_cookies, ())
+                self.assertEqual(_Handler.last_method, "POST")
+                self.assertEqual(_Handler.last_path, path)
+                self.assertEqual(_Handler.last_body, body)
+                self.assertEqual(_Handler.last_content_type, content_type)
+
+    def test_identity_propagates_validation_errors(self):
+        _Handler.responses["POST /accounts/login"] = (
+            401,
+            {"error": "INVALID_CREDENTIALS"},
+        )
+
+        result = self.client.login(b'{"email":"a@b.c"}', "application/json")
+
+        self.assertEqual(result.status_code, 401)
+        self.assertEqual(result.body, {"error": "INVALID_CREDENTIALS"})
+
+    def test_identity_propagates_not_found_on_password_forgot(self):
+        _Handler.responses["POST /accounts/password/forgot"] = (
+            404,
+            {"error": "EMAIL_NOT_FOUND"},
+        )
+
+        result = self.client.request_password_reset(b'{"email":"a@b.c"}', "application/json")
+
+        self.assertEqual(result.status_code, 404)
+        self.assertEqual(result.body, {"error": "EMAIL_NOT_FOUND"})
+
+    def test_identity_keeps_only_fes_session_set_cookie_headers(self):
+        _Handler.set_cookie_headers = [
+            "fes_session=abc; Path=/; HttpOnly; Secure; SameSite=Lax",
+            "analytics=tracker; Path=/",
+        ]
+        _Handler.responses["POST /accounts/login"] = (200, {"authenticated": True})
+
+        result = self.client.login(b'{"email":"a@b.c"}', "application/json")
+
+        self.assertEqual(
+            result.fes_session_cookies,
+            ("fes_session=abc; Path=/; HttpOnly; Secure; SameSite=Lax",),
+        )
+
+    def test_identity_server_error_maps_to_unavailable(self):
+        _Handler.responses["POST /accounts/register"] = (503, {"error": "down"})
+
+        with self.assertRaises(AccountApiUnavailable):
+            self.client.register(b"{}", "application/json")
+
+    def test_identity_connection_failure_maps_to_unavailable(self):
+        self.server.shutdown()
+        broken = AccountApiClient(f"http://127.0.0.1:{self.port}", timeout_seconds=0.5)
+
+        with self.assertRaises(AccountApiUnavailable):
+            broken.verify_email(b"{}", "application/json")
+
+    def test_identity_uses_client_base_url_and_timeout(self):
+        response = JsonHttpResponse(status_code=200, body={"ok": True})
+        with patch(
+            "common.infrastructure.clients.account_api_client.request_json_response",
+            return_value=response,
+        ) as request_response:
+            client = AccountApiClient("http://accounts.internal:8080/", timeout_seconds=1.75)
+
+            result = client.register(b'{"email":"a@b.c"}', "application/json")
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.body, {"ok": True})
+        request_response.assert_called_once_with(
+            "http://accounts.internal:8080",
+            JsonRequest(
+                "POST",
+                "/accounts/register",
+                1.75,
+                body=b'{"email":"a@b.c"}',
+                content_type="application/json",
+            ),
+        )

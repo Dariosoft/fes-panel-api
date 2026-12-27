@@ -189,8 +189,62 @@ class RfCoverageSmokeTests(SimpleTestCase):
     def test_identity_has_no_account_model_or_migrations(self):
         identity_app = apps.get_app_config("identity")
         self.assertEqual(list(identity_app.get_models()), [])
+        self.assertFalse((Path(identity_app.path) / "models.py").exists())
         migrations_dir = Path(identity_app.path) / "migrations"
         self.assertFalse(migrations_dir.exists())
+
+    def test_identity_use_cases_do_not_validate_identity_rules(self):
+        identity_app = apps.get_app_config("identity")
+        use_cases_dir = Path(identity_app.path) / "use_cases"
+        combined_source = "\n".join(
+            path.read_text(encoding="utf-8") for path in sorted(use_cases_dir.glob("*.py"))
+        )
+        forbidden_identity_rules = (
+            "validate_password",
+            "check_password",
+            "make_password",
+            "password_strength",
+            "hashlib",
+            "hmac",
+            "secrets",
+            "jwt",
+            "django.contrib.auth",
+            "django.db",
+        )
+        for forbidden in forbidden_identity_rules:
+            self.assertNotIn(forbidden, combined_source)
+
+    def test_panel_has_no_async_email_or_queue_dependencies(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        dependency_text = "\n".join(
+            (repo_root / name).read_text(encoding="utf-8").lower()
+            for name in ("requirements.txt", "requirements-dev.txt")
+        )
+        forbidden_dependencies = ("celery", "rabbitmq", "pika", "kombu", "amqp", "smtp")
+        for forbidden in forbidden_dependencies:
+            self.assertNotIn(forbidden, dependency_text)
+
+        source_text = "\n".join(
+            path.read_text(encoding="utf-8").lower()
+            for path in sorted((repo_root / "src").rglob("*.py"))
+            if "__pycache__" not in path.parts
+        )
+        forbidden_source = (
+            "celery",
+            "rabbitmq",
+            "pika",
+            "kombu",
+            "outbox",
+            "smtplib",
+            "django.core.mail",
+            "send_mail",
+            "emailmessage",
+            "apply_async",
+            "threading",
+            "concurrent.futures",
+        )
+        for forbidden in forbidden_source:
+            self.assertNotIn(forbidden, source_text)
 
     def test_endpoints_are_allow_any(self):
         for view in (GoogleLoginRedirectView, PanelSessionViewSet):

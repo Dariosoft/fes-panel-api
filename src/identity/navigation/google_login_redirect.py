@@ -1,6 +1,7 @@
 from urllib.parse import urlencode
 
 from common.contracts.account_api import ACCOUNT_LOGIN_GOOGLE_PATH, RETURN_TO_PARAM
+from identity.navigation.panel_return_to import build_panel_return_to
 
 
 def build_google_login_redirect_url(
@@ -9,12 +10,6 @@ def build_google_login_redirect_url(
     return_to: str | None = None,
 ) -> str:
     base = account_api_base_url.rstrip("/")
-    target = f"{panel_public_origin.rstrip('/')}{_safe_path(return_to)}"
+    target = build_panel_return_to(panel_public_origin, return_to)
     query = urlencode({RETURN_TO_PARAM: target})
     return f"{base}{ACCOUNT_LOGIN_GOOGLE_PATH}?{query}"
-
-
-def _safe_path(return_to: str | None) -> str:
-    if not return_to or not return_to.startswith("/") or return_to.startswith("//"):
-        return ""
-    return return_to
