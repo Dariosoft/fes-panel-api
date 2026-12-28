@@ -1,11 +1,11 @@
-from common.dtos import ServiceResponse
+from common.dtos import AccountRequestContext, ServiceResponse
 from common.ports import AccountApiGateway
 
 
 def save_shop(
     gateway: AccountApiGateway,
-    fes_session: str | None,
+    context: AccountRequestContext,
     body: bytes,
     content_type: str | None,
 ) -> ServiceResponse:
-    return gateway.save_shop(fes_session, body, content_type)
+    return gateway.save_shop(context, body, content_type)

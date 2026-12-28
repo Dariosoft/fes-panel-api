@@ -1,4 +1,11 @@
-from common.dtos import AccountLogout, AccountSession, ServiceResponse
+from common.dtos import (
+    AccountIdentityRequest,
+    AccountIdentityResponse,
+    AccountLogout,
+    AccountRequestContext,
+    AccountSession,
+    ServiceResponse,
+)
 
 
 class FakeShopGateway:
@@ -11,25 +18,52 @@ class FakeShopGateway:
         self._error = error
         self.calls: list[tuple] = []
 
-    def get_session(self, fes_session: str | None) -> AccountSession:
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
         raise AssertionError("get_session should not be called")
 
-    def logout(self, fes_session: str | None) -> AccountLogout:
+    def logout(self, context: AccountRequestContext) -> AccountLogout:
         raise AssertionError("logout should not be called")
 
-    def get_shop(self, fes_session: str | None) -> ServiceResponse:
-        self.calls.append(("get_shop", fes_session))
+    def get_shop(self, context: AccountRequestContext) -> ServiceResponse:
+        self.calls.append(("get_shop", context))
         if self._error:
             raise self._error
         return self._response
 
     def save_shop(
         self,
-        fes_session: str | None,
+        context: AccountRequestContext,
         body: bytes,
         content_type: str | None,
     ) -> ServiceResponse:
-        self.calls.append(("save_shop", fes_session, body, content_type))
+        self.calls.append(("save_shop", context, body, content_type))
         if self._error:
             raise self._error
         return self._response
+
+    def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        raise AssertionError("register should not be called")
+
+    def login(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        raise AssertionError("login should not be called")
+
+    def verify_email(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        raise AssertionError("verify_email should not be called")
+
+    def resend_verification(
+        self,
+        request: AccountIdentityRequest,
+    ) -> AccountIdentityResponse:
+        raise AssertionError("resend_verification should not be called")
+
+    def request_password_reset(
+        self,
+        request: AccountIdentityRequest,
+    ) -> AccountIdentityResponse:
+        raise AssertionError("request_password_reset should not be called")
+
+    def reset_password(
+        self,
+        request: AccountIdentityRequest,
+    ) -> AccountIdentityResponse:
+        raise AssertionError("reset_password should not be called")

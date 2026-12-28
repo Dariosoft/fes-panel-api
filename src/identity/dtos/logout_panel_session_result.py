@@ -6,4 +6,4 @@ from typing import Any
 class LogoutPanelSessionResult:
     status_code: int
     body: dict[str, Any]
-    clear_cookie: bool
+    set_cookie_headers: tuple[str, ...] = ()

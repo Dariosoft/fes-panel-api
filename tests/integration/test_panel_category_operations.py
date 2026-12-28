@@ -6,7 +6,7 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 
 from common.contracts.account_api import SESSION_COOKIE_NAME
-from common.dtos import AccountSession, ServiceResponse
+from common.dtos import AccountRequestContext, AccountSession, ServiceResponse
 from common.errors import AccountApiUnavailable, CatalogApiUnavailable
 
 
@@ -16,8 +16,8 @@ class _SessionGateway:
         self._error = error
         self.last_cookie = None
 
-    def get_session(self, fes_session: str | None) -> AccountSession:
-        self.last_cookie = fes_session
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
+        self.last_cookie = context.cookie_value(SESSION_COOKIE_NAME)
         if self._error:
             raise self._error
         if not self._authenticated:

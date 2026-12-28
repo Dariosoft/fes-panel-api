@@ -1,5 +1,7 @@
 import os
 
+from corsheaders.defaults import default_headers
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-local-development-key")
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
@@ -60,4 +62,5 @@ REST_FRAMEWORK = {
 }
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = [PANEL_PUBLIC_ORIGIN]
+CORS_ALLOW_HEADERS = [*default_headers, "x-xsrf-token"]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

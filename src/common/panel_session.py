@@ -4,8 +4,8 @@ from rest_framework.exceptions import APIException
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from common.contracts.account_api import SESSION_COOKIE_NAME
-from common.dtos import ServiceResponse
+from common.contracts.account_api import CSRF_HEADER_NAME
+from common.dtos import AccountRequestContext, ServiceResponse
 from common.errors import AccountApiUnavailable, CatalogApiUnavailable
 from common.ports import AccountApiGateway, CatalogApiGateway
 
@@ -39,9 +39,12 @@ class PanelSessionGuardMixin:
 
     def initial(self, request: Request, *args, **kwargs) -> None:
         super().initial(request, *args, **kwargs)
-        fes_session = request.COOKIES.get(SESSION_COOKIE_NAME)
+        context = AccountRequestContext.from_cookies(
+            request.COOKIES,
+            request.headers.get(CSRF_HEADER_NAME),
+        )
         try:
-            session = self._session_gateway().get_session(fes_session)
+            session = self._session_gateway().get_session(context)
         except AccountApiUnavailable:
             raise _SessionUnavailable from None
         except Exception as exc:

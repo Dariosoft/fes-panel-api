@@ -7,3 +7,4 @@ from common.json_types import JsonBody
 class ServiceResponse:
     status_code: int
     body: JsonBody
+    set_cookie_headers: tuple[str, ...] = ()

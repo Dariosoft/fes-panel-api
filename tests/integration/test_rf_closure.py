@@ -11,7 +11,8 @@ from django.urls import resolve
 from rest_framework.permissions import AllowAny
 from rest_framework.test import APIClient
 
-from common.contracts.account_api import SESSION_COOKIE_NAME
+from common.contracts.account_api import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME
+from common.dtos import AccountRequestContext
 from common.health.views import live, ready
 from common.infrastructure.clients import AccountApiClient
 from identity.api.views import GoogleLoginRedirectView, PanelSessionViewSet
@@ -23,6 +24,7 @@ class _AccountsHandler(BaseHTTPRequestHandler):
     logout_body = {"authenticated": False}
     logout_status = 200
     last_cookie = None
+    last_csrf_token = None
     last_path = None
 
     def log_message(self, *args) -> None:
@@ -31,6 +33,7 @@ class _AccountsHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         _AccountsHandler.last_path = self.path
         _AccountsHandler.last_cookie = self.headers.get("Cookie")
+        _AccountsHandler.last_csrf_token = self.headers.get("X-XSRF-TOKEN")
         payload = json.dumps(_AccountsHandler.session_body).encode("utf-8")
         self.send_response(_AccountsHandler.session_status)
         self.send_header("Content-Type", "application/json")
@@ -41,6 +44,7 @@ class _AccountsHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         _AccountsHandler.last_path = self.path
         _AccountsHandler.last_cookie = self.headers.get("Cookie")
+        _AccountsHandler.last_csrf_token = self.headers.get("X-XSRF-TOKEN")
         payload = json.dumps(_AccountsHandler.logout_body).encode("utf-8")
         self.send_response(_AccountsHandler.logout_status)
         self.send_header("Content-Type", "application/json")
@@ -56,6 +60,7 @@ class LiveAccountsServerMixin:
         _AccountsHandler.logout_body = {"authenticated": False}
         _AccountsHandler.logout_status = 200
         _AccountsHandler.last_cookie = None
+        _AccountsHandler.last_csrf_token = None
         _AccountsHandler.last_path = None
         self._server = HTTPServer(("127.0.0.1", 0), _AccountsHandler)
         self._port = self._server.server_address[1]
@@ -101,7 +106,7 @@ class RedirectAndBaseUrlTests(LiveAccountsServerMixin, SimpleTestCase):
             "name": "A",
         }
         client = AccountApiClient(self.accounts_base, timeout_seconds=2)
-        result = client.get_session("cookie")
+        result = client.get_session(AccountRequestContext.from_session("cookie"))
         self.assertEqual(_AccountsHandler.last_path, "/accounts/session")
         self.assertEqual(result.body["authenticated"], True)
 
@@ -163,6 +168,21 @@ class LogoutIntegrationTests(LiveAccountsServerMixin, SimpleTestCase):
         self.assertEqual(_AccountsHandler.last_cookie, f"{SESSION_COOKIE_NAME}=sess")
         self.assertEqual(response.cookies[SESSION_COOKIE_NAME]["max-age"], 0)
 
+    def test_logout_forwards_csrf_header_and_cookies(self):
+        with override_settings(ACCOUNT_API_BASE_URL=self.accounts_base):
+            self.client.cookies[SESSION_COOKIE_NAME] = "sess"
+            self.client.cookies[CSRF_COOKIE_NAME] = "csrf"
+            response = self.client.delete(
+                "/panel/identity/session",
+                HTTP_X_XSRF_TOKEN="csrf",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            _AccountsHandler.last_cookie,
+            f"{SESSION_COOKIE_NAME}=sess; {CSRF_COOKIE_NAME}=csrf",
+        )
+        self.assertEqual(_AccountsHandler.last_csrf_token, "csrf")
+
     def test_logout_without_session_is_idempotent(self):
         with override_settings(ACCOUNT_API_BASE_URL=self.accounts_base):
             response = self.client.delete("/panel/identity/session")
@@ -189,8 +209,62 @@ class RfCoverageSmokeTests(SimpleTestCase):
     def test_identity_has_no_account_model_or_migrations(self):
         identity_app = apps.get_app_config("identity")
         self.assertEqual(list(identity_app.get_models()), [])
+        self.assertFalse((Path(identity_app.path) / "models.py").exists())
         migrations_dir = Path(identity_app.path) / "migrations"
         self.assertFalse(migrations_dir.exists())
+
+    def test_identity_use_cases_do_not_validate_identity_rules(self):
+        identity_app = apps.get_app_config("identity")
+        use_cases_dir = Path(identity_app.path) / "use_cases"
+        combined_source = "\n".join(
+            path.read_text(encoding="utf-8") for path in sorted(use_cases_dir.glob("*.py"))
+        )
+        forbidden_identity_rules = (
+            "validate_password",
+            "check_password",
+            "make_password",
+            "password_strength",
+            "hashlib",
+            "hmac",
+            "secrets",
+            "jwt",
+            "django.contrib.auth",
+            "django.db",
+        )
+        for forbidden in forbidden_identity_rules:
+            self.assertNotIn(forbidden, combined_source)
+
+    def test_panel_has_no_async_email_or_queue_dependencies(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        dependency_text = "\n".join(
+            (repo_root / name).read_text(encoding="utf-8").lower()
+            for name in ("requirements.txt", "requirements-dev.txt")
+        )
+        forbidden_dependencies = ("celery", "rabbitmq", "pika", "kombu", "amqp", "smtp")
+        for forbidden in forbidden_dependencies:
+            self.assertNotIn(forbidden, dependency_text)
+
+        source_text = "\n".join(
+            path.read_text(encoding="utf-8").lower()
+            for path in sorted((repo_root / "src").rglob("*.py"))
+            if "__pycache__" not in path.parts
+        )
+        forbidden_source = (
+            "celery",
+            "rabbitmq",
+            "pika",
+            "kombu",
+            "outbox",
+            "smtplib",
+            "django.core.mail",
+            "send_mail",
+            "emailmessage",
+            "apply_async",
+            "threading",
+            "concurrent.futures",
+        )
+        for forbidden in forbidden_source:
+            self.assertNotIn(forbidden, source_text)
 
     def test_endpoints_are_allow_any(self):
         for view in (GoogleLoginRedirectView, PanelSessionViewSet):

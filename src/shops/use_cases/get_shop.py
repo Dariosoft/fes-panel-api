@@ -1,6 +1,6 @@
-from common.dtos import ServiceResponse
+from common.dtos import AccountRequestContext, ServiceResponse
 from common.ports import AccountApiGateway
 
 
-def get_shop(gateway: AccountApiGateway, fes_session: str | None) -> ServiceResponse:
-    return gateway.get_shop(fes_session)
+def get_shop(gateway: AccountApiGateway, context: AccountRequestContext) -> ServiceResponse:
+    return gateway.get_shop(context)

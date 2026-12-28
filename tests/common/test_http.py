@@ -4,7 +4,14 @@ import unittest
 import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from common.http import JsonRequest, RemoteServiceError, is_timeout_error, request_json
+from common.http import (
+    JsonHttpResponse,
+    JsonRequest,
+    RemoteServiceError,
+    is_timeout_error,
+    request_json,
+    request_json_response,
+)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -14,6 +21,7 @@ class _Handler(BaseHTTPRequestHandler):
     accept: str | None = None
     request_body: bytes | None = None
     request_content_type: str | None = None
+    set_cookie_headers: list[str] = []
 
     def log_message(self, *args) -> None:
         return
@@ -37,6 +45,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(_Handler.status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
+        for cookie in _Handler.set_cookie_headers:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -49,6 +59,7 @@ class RequestJsonTests(unittest.TestCase):
         _Handler.accept = None
         _Handler.request_body = None
         _Handler.request_content_type = None
+        _Handler.set_cookie_headers = []
         self.server = HTTPServer(("127.0.0.1", 0), _Handler)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -79,6 +90,75 @@ class RequestJsonTests(unittest.TestCase):
 
         self.assertEqual(status_code, 404)
         self.assertEqual(body, {"missing": True})
+
+    def test_response_captures_set_cookie_headers_on_success(self):
+        _Handler.raw = json.dumps({"ok": True}).encode("utf-8")
+        _Handler.set_cookie_headers = [
+            "fes_session=abc; Path=/; HttpOnly",
+            "other=xyz; Path=/",
+        ]
+        call = JsonRequest("POST", "/accounts/login", 2)
+
+        result = request_json_response(self.base_url, call)
+
+        self.assertIsInstance(result, JsonHttpResponse)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.body, {"ok": True})
+        self.assertEqual(
+            result.set_cookie_headers,
+            ("fes_session=abc; Path=/; HttpOnly", "other=xyz; Path=/"),
+        )
+
+    def test_response_captures_set_cookie_headers_on_client_error(self):
+        _Handler.status = 401
+        _Handler.raw = json.dumps({"error": "EMAIL_NOT_VERIFIED"}).encode("utf-8")
+        _Handler.set_cookie_headers = ["fes_session=abc; Path=/"]
+        call = JsonRequest("POST", "/accounts/login", 2)
+
+        result = request_json_response(self.base_url, call)
+
+        self.assertEqual(result.status_code, 401)
+        self.assertEqual(result.body, {"error": "EMAIL_NOT_VERIFIED"})
+        self.assertEqual(result.set_cookie_headers, ("fes_session=abc; Path=/",))
+
+    def test_response_without_cookies_has_empty_headers(self):
+        call = JsonRequest("GET", "/accounts/session", 2)
+
+        result = request_json_response(self.base_url, call)
+
+        self.assertEqual(result.set_cookie_headers, ())
+
+    def test_response_server_error_is_remote_failure(self):
+        _Handler.status = 502
+        _Handler.raw = json.dumps({"error": "down"}).encode("utf-8")
+        call = JsonRequest("POST", "/accounts/login", 2)
+
+        with self.assertRaises(RemoteServiceError):
+            request_json_response(self.base_url, call)
+
+    def test_response_invalid_json_is_remote_failure(self):
+        _Handler.raw = b"not-json"
+        call = JsonRequest("POST", "/accounts/login", 2)
+
+        with self.assertRaises(RemoteServiceError):
+            request_json_response(self.base_url, call)
+
+    def test_response_connection_failure_is_remote_failure(self):
+        self.server.shutdown()
+        call = JsonRequest("POST", "/accounts/login", 0.5)
+
+        with self.assertRaises(RemoteServiceError):
+            request_json_response(self.base_url, call)
+
+    def test_response_empty_body_is_empty_object(self):
+        _Handler.status = 204
+        _Handler.raw = b""
+        call = JsonRequest("POST", "/accounts/verify-email", 2)
+
+        result = request_json_response(self.base_url, call)
+
+        self.assertEqual(result.status_code, 204)
+        self.assertEqual(result.body, {})
 
     def test_server_error_is_remote_failure(self):
         _Handler.status = 503

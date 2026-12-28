@@ -1,7 +1,7 @@
 import unittest
 from typing import IO
 
-from common.dtos import AccountSession
+from common.dtos import AccountRequestContext, AccountSession
 from common.errors import AccountApiUnavailable
 from notifications.use_cases import open_feed, resolve_panel_tenant
 
@@ -11,7 +11,7 @@ class _SessionGateway:
         self._session = session
         self._error = error
 
-    def get_session(self, fes_session: str | None) -> AccountSession:
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
         if self._error:
             raise self._error
         return self._session

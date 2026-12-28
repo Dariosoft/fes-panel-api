@@ -1,4 +1,4 @@
-from common.dtos import AccountSession
+from common.dtos import AccountRequestContext, AccountSession
 from common.errors import AccountApiUnavailable
 from common.ports import AccountApiGateway
 
@@ -8,7 +8,7 @@ def resolve_panel_owner(
     fes_session: str | None,
 ) -> AccountSession:
     try:
-        return session_gateway.get_session(fes_session)
+        return session_gateway.get_session(AccountRequestContext.from_session(fes_session))
     except AccountApiUnavailable:
         raise
     except Exception as exc:

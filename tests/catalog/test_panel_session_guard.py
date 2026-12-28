@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from catalog.api.panel_session import PanelSessionGuardMixin
 from common.contracts.account_api import SESSION_COOKIE_NAME
-from common.dtos import AccountSession
+from common.dtos import AccountRequestContext, AccountSession
 from common.errors import AccountApiUnavailable
 
 
@@ -25,8 +25,8 @@ class _SessionGateway:
         self._error = error
         self.last_cookie = None
 
-    def get_session(self, fes_session: str | None) -> AccountSession:
-        self.last_cookie = fes_session
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
+        self.last_cookie = context.cookie_value(SESSION_COOKIE_NAME)
         if self._error:
             raise self._error
         return self._session
