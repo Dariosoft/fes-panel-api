@@ -37,7 +37,8 @@ def clear_session_cookie(response: HttpResponse) -> None:
 
 
 def clear_csrf_cookie(response: HttpResponse) -> None:
-    response.set_cookie(
+    # The CSRF cookie must stay readable by JavaScript so frontends can send X-XSRF-TOKEN.
+    response.set_cookie(  # NOSONAR
         CSRF_COOKIE_NAME,
         value="",
         max_age=0,
