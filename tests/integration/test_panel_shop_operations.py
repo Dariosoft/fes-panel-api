@@ -6,7 +6,10 @@ from django.apps import apps
 from django.test import SimpleTestCase
 from rest_framework.test import APIClient
 
-from common.contracts.account_api import SESSION_COOKIE_NAME
+from common.contracts.account_api import (
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+)
 from common.dtos import ServiceResponse
 from common.errors import AccountApiUnavailable
 
@@ -17,14 +20,14 @@ class _ShopGateway:
         self._error = error
         self.calls: list[tuple] = []
 
-    def get_shop(self, fes_session):
-        self.calls.append(("get_shop", fes_session))
+    def get_shop(self, context):
+        self.calls.append(("get_shop", context))
         if self._error:
             raise self._error
         return self._response
 
-    def save_shop(self, fes_session, body, content_type):
-        self.calls.append(("save_shop", fes_session, body, content_type))
+    def save_shop(self, context, body, content_type):
+        self.calls.append(("save_shop", context, body, content_type))
         if self._error:
             raise self._error
         return self._response
@@ -50,7 +53,26 @@ class PanelShopOperationTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), body)
-        self.assertEqual(gateway.calls, [("get_shop", "tok")])
+        self.assertEqual(len(gateway.calls), 1)
+        self.assertEqual(gateway.calls[0][0], "get_shop")
+        self.assertEqual(gateway.calls[0][1].cookie_value(SESSION_COOKIE_NAME), "tok")
+
+    def test_get_shop_forwards_both_cookies_and_csrf_header(self):
+        self.client.cookies[SESSION_COOKIE_NAME] = "tok"
+        self.client.cookies[CSRF_COOKIE_NAME] = "csrf"
+        gateway = _ShopGateway()
+
+        self._run(
+            "get",
+            "/panel/shop",
+            gateway,
+            HTTP_X_XSRF_TOKEN="csrf",
+        )
+
+        context = gateway.calls[0][1]
+        self.assertEqual(context.cookie_value(SESSION_COOKIE_NAME), "tok")
+        self.assertEqual(context.cookie_value(CSRF_COOKIE_NAME), "csrf")
+        self.assertEqual(context.csrf_token, "csrf")
 
     def test_get_shop_propagates_not_found(self):
         self.client.cookies[SESSION_COOKIE_NAME] = "tok"
@@ -71,7 +93,9 @@ class PanelShopOperationTests(SimpleTestCase):
         response = self._run("get", "/panel/shop", gateway)
 
         self.assertEqual(response.status_code, 401)
-        self.assertEqual(gateway.calls, [("get_shop", None)])
+        context = gateway.calls[0][1]
+        self.assertIsNone(context.cookie_value(SESSION_COOKIE_NAME))
+        self.assertIsNone(context.csrf_token)
 
     def test_put_shop_forwards_body_and_content_type(self):
         self.client.cookies[SESSION_COOKIE_NAME] = "tok"
@@ -89,10 +113,30 @@ class PanelShopOperationTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), payload)
-        method, session, forwarded_body, content_type = gateway.calls[0]
-        self.assertEqual((method, session), ("save_shop", "tok"))
+        method, context, forwarded_body, content_type = gateway.calls[0]
+        self.assertEqual(method, "save_shop")
+        self.assertEqual(context.cookie_value(SESSION_COOKIE_NAME), "tok")
         self.assertEqual(forwarded_body, body)
         self.assertEqual(content_type, "application/json")
+
+    def test_put_shop_forwards_both_cookies_and_csrf_header(self):
+        self.client.cookies[SESSION_COOKIE_NAME] = "tok"
+        self.client.cookies[CSRF_COOKIE_NAME] = "csrf"
+        gateway = _ShopGateway()
+
+        self._run(
+            "put",
+            "/panel/shop",
+            gateway,
+            data={"name": "Mi tienda"},
+            format="json",
+            HTTP_X_XSRF_TOKEN="csrf",
+        )
+
+        context = gateway.calls[0][1]
+        self.assertEqual(context.cookie_value(SESSION_COOKIE_NAME), "tok")
+        self.assertEqual(context.cookie_value(CSRF_COOKIE_NAME), "csrf")
+        self.assertEqual(context.csrf_token, "csrf")
 
     def test_put_shop_propagates_validation_rejection(self):
         self.client.cookies[SESSION_COOKIE_NAME] = "tok"
@@ -124,9 +168,53 @@ class PanelShopOperationTests(SimpleTestCase):
         )
 
         self.assertEqual(response.status_code, 401)
-        self.assertEqual(gateway.calls[0][1], None)
+        self.assertIsNone(gateway.calls[0][1].cookie_value(SESSION_COOKIE_NAME))
 
-    def test_get_shop_unavailable_returns_503_and_keeps_cookie(self):
+    def test_get_shop_propagates_account_set_cookie_headers(self):
+        self.client.cookies[SESSION_COOKIE_NAME] = "tok"
+        gateway = _ShopGateway(
+            response=ServiceResponse(
+                status_code=200,
+                body={"name": "Mi tienda"},
+                set_cookie_headers=(
+                    "fes_session=rotated; Path=/; HttpOnly",
+                    "XSRF-TOKEN=csrf-rotated; Path=/",
+                ),
+            )
+        )
+
+        response = self._run("get", "/panel/shop", gateway)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.cookies[SESSION_COOKIE_NAME].value, "rotated")
+        self.assertEqual(response.cookies[CSRF_COOKIE_NAME].value, "csrf-rotated")
+
+    def test_put_shop_propagates_account_set_cookie_headers(self):
+        self.client.cookies[SESSION_COOKIE_NAME] = "tok"
+        gateway = _ShopGateway(
+            response=ServiceResponse(
+                status_code=200,
+                body={"name": "Mi tienda"},
+                set_cookie_headers=(
+                    "fes_session=rotated; Path=/; HttpOnly",
+                    "XSRF-TOKEN=csrf-rotated; Path=/",
+                ),
+            )
+        )
+
+        response = self._run(
+            "put",
+            "/panel/shop",
+            gateway,
+            data={"name": "Mi tienda"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.cookies[SESSION_COOKIE_NAME].value, "rotated")
+        self.assertEqual(response.cookies[CSRF_COOKIE_NAME].value, "csrf-rotated")
+
+    def test_shop_view_keeps_unavailable_body_and_cookie(self):
         self.client.cookies[SESSION_COOKIE_NAME] = "tok"
         gateway = _ShopGateway(error=AccountApiUnavailable())
 

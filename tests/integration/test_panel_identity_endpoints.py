@@ -4,8 +4,11 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 
-from common.contracts.account_api import SESSION_COOKIE_NAME
-from common.dtos import AccountIdentityResponse
+from common.contracts.account_api import (
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+)
+from common.dtos import AccountIdentityRequest, AccountIdentityResponse
 from common.errors import AccountApiUnavailable
 
 _UNAVAILABLE_BODY = {
@@ -31,45 +34,41 @@ class _FakeIdentityGateway:
     ) -> None:
         self.response = response or AccountIdentityResponse(status_code=200, body={"ok": True})
         self._error = error
-        self.calls: list[tuple[str, bytes, str | None]] = []
+        self.calls: list[tuple[str, AccountIdentityRequest]] = []
 
-    def register(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._call("register", body, content_type)
+    def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._call("register", request)
 
-    def login(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._call("login", body, content_type)
+    def login(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._call("login", request)
 
-    def verify_email(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._call("verify_email", body, content_type)
+    def verify_email(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._call("verify_email", request)
 
     def resend_verification(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        return self._call("resend_verification", body, content_type)
+        return self._call("resend_verification", request)
 
     def request_password_reset(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        return self._call("request_password_reset", body, content_type)
+        return self._call("request_password_reset", request)
 
     def reset_password(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        return self._call("reset_password", body, content_type)
+        return self._call("reset_password", request)
 
     def _call(
         self,
         method_name: str,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        self.calls.append((method_name, body, content_type))
+        self.calls.append((method_name, request))
         if self._error:
             raise self._error
         return self.response
@@ -80,7 +79,7 @@ class PanelIdentityEndpointTests(SimpleTestCase):
     def setUp(self):
         self.client = APIClient()
 
-    def _post(self, gateway, path, body=b"{}", content_type="application/json", query=""):
+    def _post(self, gateway, path, body=b"{}", content_type="application/json", query="", **kwargs):
         with patch(
             "identity.api.views.panel_identity.build_account_api_gateway",
             return_value=gateway,
@@ -89,6 +88,7 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                 f"{path}{query}",
                 data=body,
                 content_type=content_type,
+                **kwargs,
             )
 
     def test_six_routes_work_without_session_and_propagate_status_and_body(self):
@@ -105,7 +105,34 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                 self.assertEqual(response.status_code, status_code)
                 self.assertEqual(response.json(), response_body)
                 self.assertEqual(gateway.calls[0][0], gateway_method)
-                self.assertEqual(gateway.calls[0][2], "application/json")
+                self.assertEqual(gateway.calls[0][1].content_type, "application/json")
+
+    def test_six_routes_forward_account_cookies_and_csrf_header(self):
+        for path, action_name, gateway_method, _has_return_to in _FLOWS:
+            with self.subTest(flow=action_name):
+                gateway = _FakeIdentityGateway()
+
+                response = self._post(
+                    gateway,
+                    path,
+                    HTTP_COOKIE=(
+                        f"{SESSION_COOKIE_NAME}=session-token; "
+                        f"{CSRF_COOKIE_NAME}=csrf-token; other=ignored"
+                    ),
+                    HTTP_X_XSRF_TOKEN="csrf-token",
+                )
+
+                self.assertEqual(response.status_code, 200)
+                called_name, request = gateway.calls[0]
+                self.assertEqual(called_name, gateway_method)
+                self.assertEqual(
+                    request.context.cookies,
+                    (
+                        (SESSION_COOKIE_NAME, "session-token"),
+                        (CSRF_COOKIE_NAME, "csrf-token"),
+                    ),
+                )
+                self.assertEqual(request.context.csrf_token, "csrf-token")
 
     def test_rewrites_return_to_only_in_the_three_mail_flows(self):
         original_body = json.dumps(
@@ -128,11 +155,11 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                 )
 
                 self.assertEqual(response.status_code, 200)
-                _name, forwarded_body, forwarded_content_type = gateway.calls[0]
-                self.assertEqual(forwarded_content_type, content_type)
+                _name, forwarded = gateway.calls[0]
+                self.assertEqual(forwarded.content_type, content_type)
                 if has_return_to:
                     self.assertEqual(
-                        json.loads(forwarded_body),
+                        json.loads(forwarded.body),
                         {
                             "email": "a@b.c",
                             "return_to": "https://panel.example.com/pedidos?page=2",
@@ -140,7 +167,7 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                         },
                     )
                 else:
-                    self.assertEqual(forwarded_body, original_body)
+                    self.assertEqual(forwarded.body, original_body)
 
     def test_return_to_query_param_is_ignored_on_post(self):
         gateway = _FakeIdentityGateway()
@@ -154,7 +181,7 @@ class PanelIdentityEndpointTests(SimpleTestCase):
         )
 
         self.assertEqual(
-            json.loads(gateway.calls[0][1])["return_to"],
+            json.loads(gateway.calls[0][1].body)["return_to"],
             "https://panel.example.com/catalogo",
         )
 
@@ -170,7 +197,7 @@ class PanelIdentityEndpointTests(SimpleTestCase):
         )
 
         self.assertEqual(
-            json.loads(gateway.calls[0][1])["return_to"],
+            json.loads(gateway.calls[0][1].body)["return_to"],
             "https://panel.example.com",
         )
 
@@ -191,8 +218,9 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                 )
 
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(gateway.calls[0][1], body)
-                self.assertEqual(gateway.calls[0][2], content_type)
+                _name, forwarded = gateway.calls[0]
+                self.assertEqual(forwarded.body, body)
+                self.assertEqual(forwarded.content_type, content_type)
 
     def test_account_api_error_codes_are_propagated(self):
         cases = (
@@ -221,10 +249,14 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                 self.assertEqual(gateway.calls[0][0], method_name)
                 self.assertNotIn(SESSION_COOKIE_NAME, response.cookies)
 
-    def test_set_cookie_fes_session_is_propagated_with_attributes(self):
-        cookie_header = (
+    def test_set_cookie_fes_session_and_xsrf_token_are_propagated_with_attributes(self):
+        session_cookie = (
             "fes_session=session-token; Path=/; Domain=panel.example.com; Max-Age=3600; "
             "Expires=Wed, 21 Oct 2026 07:28:00 GMT; Secure; HttpOnly; SameSite=Lax"
+        )
+        csrf_cookie = (
+            "XSRF-TOKEN=csrf-token; Path=/; Domain=panel.example.com; Max-Age=3600; "
+            "Expires=Wed, 21 Oct 2026 07:28:00 GMT; Secure; SameSite=Lax"
         )
         flows = (
             ("/panel/identity/login", "login"),
@@ -237,7 +269,7 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                     AccountIdentityResponse(
                         status_code=200,
                         body={"ok": True},
-                        fes_session_cookies=(cookie_header,),
+                        set_cookie_headers=(session_cookie, csrf_cookie),
                     )
                 )
 
@@ -255,6 +287,30 @@ class PanelIdentityEndpointTests(SimpleTestCase):
                 self.assertTrue(bool(cookie["httponly"]))
                 self.assertEqual(cookie["samesite"], "Lax")
 
+                self.assertIn(CSRF_COOKIE_NAME, response.cookies)
+                csrf = response.cookies[CSRF_COOKIE_NAME]
+                self.assertEqual(csrf.value, "csrf-token")
+                self.assertEqual(csrf["path"], "/")
+                self.assertEqual(csrf["domain"], "panel.example.com")
+                self.assertEqual(str(csrf["max-age"]), "3600")
+                self.assertTrue(bool(csrf["secure"]))
+                self.assertFalse(bool(csrf["httponly"]))
+                self.assertEqual(csrf["samesite"], "Lax")
+
+    def test_set_cookie_ignores_cookies_other_than_account_cookies(self):
+        gateway = _FakeIdentityGateway(
+            AccountIdentityResponse(
+                status_code=200,
+                body={"ok": True},
+                set_cookie_headers=("analytics=tracker; Path=/",),
+            )
+        )
+
+        response = self._post(gateway, "/panel/identity/login")
+
+        self.assertNotIn("analytics", response.cookies)
+        self.assertNotIn("Set-Cookie", response.headers)
+
     def test_set_cookie_is_not_added_when_account_api_does_not_send_it(self):
         for path, action_name, _gateway_method, _has_return_to in _FLOWS:
             with self.subTest(flow=action_name):
@@ -266,6 +322,7 @@ class PanelIdentityEndpointTests(SimpleTestCase):
 
                 self.assertEqual(response.status_code, 200)
                 self.assertNotIn(SESSION_COOKIE_NAME, response.cookies)
+                self.assertNotIn(CSRF_COOKIE_NAME, response.cookies)
                 self.assertNotIn("Set-Cookie", response.headers)
 
     def test_account_api_unavailable_returns_503_for_all_flows(self):

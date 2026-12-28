@@ -119,7 +119,7 @@ class PanelProxyUrlTests(SimpleTestCase):
                     path,
                     HTTP_ORIGIN="https://panel.example.com",
                     HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
-                    HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type",
+                    HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type, x-xsrf-token",
                 )
                 self.assertEqual(preflight.status_code, 200)
                 self.assertEqual(
@@ -127,3 +127,9 @@ class PanelProxyUrlTests(SimpleTestCase):
                     "https://panel.example.com",
                 )
                 self.assertEqual(preflight["Access-Control-Allow-Credentials"], "true")
+                allowed_headers = {
+                    header.strip().lower()
+                    for header in preflight["Access-Control-Allow-Headers"].split(",")
+                }
+                self.assertIn("content-type", allowed_headers)
+                self.assertIn("x-xsrf-token", allowed_headers)

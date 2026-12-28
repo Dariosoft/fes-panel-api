@@ -8,3 +8,4 @@ class AccountSession:
     body: dict[str, Any]
     authenticated: bool
     account_id: str | None
+    set_cookie_headers: tuple[str, ...] = ()

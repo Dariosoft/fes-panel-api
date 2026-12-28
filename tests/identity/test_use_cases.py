@@ -2,7 +2,13 @@ import json
 import unittest
 from urllib.parse import parse_qs, urlparse
 
-from common.dtos import AccountIdentityResponse, AccountLogout, AccountSession
+from common.dtos import (
+    AccountIdentityRequest,
+    AccountIdentityResponse,
+    AccountLogout,
+    AccountRequestContext,
+    AccountSession,
+)
 from common.errors import AccountApiUnavailable
 from identity.navigation import build_google_login_redirect_url
 from identity.use_cases import (
@@ -165,45 +171,41 @@ class _IdentityGateway:
             body={"ok": True},
         )
         self._error = error
-        self.calls: list[tuple[str, bytes, str | None]] = []
+        self.calls: list[tuple[str, AccountIdentityRequest]] = []
 
-    def register(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._call("register", body, content_type)
+    def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._call("register", request)
 
-    def login(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._call("login", body, content_type)
+    def login(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._call("login", request)
 
-    def verify_email(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._call("verify_email", body, content_type)
+    def verify_email(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._call("verify_email", request)
 
     def resend_verification(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        return self._call("resend_verification", body, content_type)
+        return self._call("resend_verification", request)
 
     def request_password_reset(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        return self._call("request_password_reset", body, content_type)
+        return self._call("request_password_reset", request)
 
     def reset_password(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        return self._call("reset_password", body, content_type)
+        return self._call("reset_password", request)
 
     def _call(
         self,
         method_name: str,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
-        self.calls.append((method_name, body, content_type))
+        self.calls.append((method_name, request))
         if self._error:
             raise self._error
         return self.response
@@ -211,6 +213,10 @@ class _IdentityGateway:
 
 class IdentityUseCaseTests(unittest.TestCase):
     origin = "https://panel.example.com"
+    context = AccountRequestContext(
+        cookies=(("fes_session", "session-token"), ("XSRF-TOKEN", "csrf-token")),
+        csrf_token="csrf-token",
+    )
     flows_with_return_to = (
         (register_account, "register"),
         (resend_verification_email, "resend_verification"),
@@ -224,77 +230,81 @@ class IdentityUseCaseTests(unittest.TestCase):
 
     def test_flows_with_return_to_rewrite_body_and_delegate(self):
         body = json.dumps({"email": "a@b.c", "return_to": "/pedidos"}).encode("utf-8")
+        request = AccountIdentityRequest(body, "application/json", self.context)
         for use_case, method_name in self.flows_with_return_to:
             with self.subTest(flow=method_name):
                 gateway = _IdentityGateway()
 
-                result = use_case(gateway, body, "application/json", self.origin)
+                result = use_case(gateway, request, self.origin)
 
                 self.assertIs(result, gateway.response)
                 self.assertEqual(len(gateway.calls), 1)
-                called_name, forwarded_body, forwarded_content_type = gateway.calls[0]
+                called_name, forwarded_request = gateway.calls[0]
                 self.assertEqual(called_name, method_name)
-                self.assertEqual(forwarded_content_type, "application/json")
+                self.assertEqual(forwarded_request.content_type, "application/json")
+                self.assertIs(forwarded_request.context, self.context)
                 self.assertEqual(
-                    json.loads(forwarded_body),
+                    json.loads(forwarded_request.body),
                     {"email": "a@b.c", "return_to": "https://panel.example.com/pedidos"},
                 )
 
     def test_flows_with_return_to_keep_non_json_body_intact(self):
         body = b"email=a%40b.c"
         content_type = "application/x-www-form-urlencoded"
+        request = AccountIdentityRequest(body, content_type, self.context)
         for use_case, method_name in self.flows_with_return_to:
             with self.subTest(flow=method_name):
                 gateway = _IdentityGateway()
 
-                use_case(gateway, body, content_type, self.origin)
+                use_case(gateway, request, self.origin)
 
-                self.assertEqual(gateway.calls, [(method_name, body, content_type)])
+                self.assertEqual(gateway.calls, [(method_name, request)])
 
     def test_flows_without_return_to_forward_body_intact(self):
         body = b'{"email":"a@b.c","password":"secret","return_to":"/sin-reescribir"}'
         content_type = "application/json"
+        request = AccountIdentityRequest(body, content_type, self.context)
         for use_case, method_name in self.flows_without_return_to:
             with self.subTest(flow=method_name):
                 gateway = _IdentityGateway()
 
-                result = use_case(gateway, body, content_type)
+                result = use_case(gateway, request)
 
                 self.assertIs(result, gateway.response)
-                self.assertEqual(gateway.calls, [(method_name, body, content_type)])
+                self.assertEqual(gateway.calls, [(method_name, request)])
 
     def test_all_flows_propagate_account_api_unavailable(self):
         error = AccountApiUnavailable("down")
-        body = b"{}"
+        request = AccountIdentityRequest(b"{}", "application/json", self.context)
         for use_case, method_name in self.flows_with_return_to:
             with (
                 self.subTest(flow=method_name),
                 self.assertRaises(AccountApiUnavailable),
             ):
-                use_case(_IdentityGateway(error=error), body, "application/json", self.origin)
+                use_case(_IdentityGateway(error=error), request, self.origin)
         for use_case, method_name in self.flows_without_return_to:
             with (
                 self.subTest(flow=method_name),
                 self.assertRaises(AccountApiUnavailable),
             ):
-                use_case(_IdentityGateway(error=error), body, "application/json")
+                use_case(_IdentityGateway(error=error), request)
 
     def test_all_flows_translate_unexpected_failures(self):
         error = RuntimeError("boom")
-        body = b"{}"
+        request = AccountIdentityRequest(b"{}", "application/json", self.context)
         for use_case, method_name in self.flows_with_return_to:
             with (
                 self.subTest(flow=method_name),
                 self.assertRaises(AccountApiUnavailable) as context,
             ):
-                use_case(_IdentityGateway(error=error), body, "application/json", self.origin)
+                use_case(_IdentityGateway(error=error), request, self.origin)
             self.assertIs(context.exception.__cause__, error)
         for use_case, method_name in self.flows_without_return_to:
             with (
                 self.subTest(flow=method_name),
                 self.assertRaises(AccountApiUnavailable) as context,
             ):
-                use_case(_IdentityGateway(error=error), body, "application/json")
+                use_case(_IdentityGateway(error=error), request)
             self.assertIs(context.exception.__cause__, error)
 
 
@@ -308,83 +318,94 @@ class ResolvePanelSessionTests(unittest.TestCase):
         )
 
         class Gateway:
-            def get_session(self, fes_session: str | None) -> AccountSession:
-                self.cookie = fes_session
+            def get_session(self, context: AccountRequestContext) -> AccountSession:
+                self.context = context
                 return payload
 
-            def logout(self, fes_session: str | None) -> AccountLogout:
+            def logout(self, context: AccountRequestContext) -> AccountLogout:
                 raise AssertionError("logout should not be called")
 
         gateway = Gateway()
-        result = resolve_panel_session(gateway, "cookie-value")
+        context = AccountRequestContext(
+            cookies=(("fes_session", "cookie-value"), ("XSRF-TOKEN", "csrf")),
+            csrf_token="csrf",
+        )
+        result = resolve_panel_session(gateway, context)
         self.assertIs(result, payload)
-        self.assertEqual(gateway.cookie, "cookie-value")
+        self.assertIs(gateway.context, context)
 
     def test_anonymous_payload_propagated_unchanged(self):
         payload = AccountSession(200, {"authenticated": False}, False, None)
 
         class Gateway:
-            def get_session(self, fes_session: str | None) -> AccountSession:
+            def get_session(self, context: AccountRequestContext) -> AccountSession:
                 return payload
 
-            def logout(self, fes_session: str | None) -> AccountLogout:
+            def logout(self, context: AccountRequestContext) -> AccountLogout:
                 raise AssertionError("logout should not be called")
 
-        result = resolve_panel_session(Gateway(), None)
+        result = resolve_panel_session(Gateway(), AccountRequestContext())
         self.assertEqual(result.body, {"authenticated": False})
 
     def test_infrastructure_failure_becomes_unavailable(self):
         class Gateway:
-            def get_session(self, fes_session: str | None) -> AccountSession:
+            def get_session(self, context: AccountRequestContext) -> AccountSession:
                 raise TimeoutError("boom")
 
-            def logout(self, fes_session: str | None) -> AccountLogout:
+            def logout(self, context: AccountRequestContext) -> AccountLogout:
                 raise AssertionError("logout should not be called")
 
         with self.assertRaises(AccountApiUnavailable):
-            resolve_panel_session(Gateway(), "x")
+            resolve_panel_session(Gateway(), AccountRequestContext.from_session("x"))
 
 
 class LogoutPanelSessionTests(unittest.TestCase):
-    def test_success_clears_cookie(self):
+    def test_success_propagates_set_cookie_headers(self):
         class Gateway:
-            def get_session(self, fes_session: str | None) -> AccountSession:
+            def get_session(self, context: AccountRequestContext) -> AccountSession:
                 raise AssertionError("get_session should not be called")
 
-            def logout(self, fes_session: str | None) -> AccountLogout:
+            def logout(self, context: AccountRequestContext) -> AccountLogout:
                 return AccountLogout(
                     status_code=200,
                     body={"authenticated": False},
                     had_active_session=True,
+                    set_cookie_headers=("fes_session=; Max-Age=0; Path=/",),
                 )
 
-        result = logout_panel_session(Gateway(), "cookie")
-        self.assertTrue(result.clear_cookie)
+        result = logout_panel_session(
+            Gateway(),
+            AccountRequestContext.from_session("cookie"),
+        )
+        self.assertEqual(result.set_cookie_headers, ("fes_session=; Max-Age=0; Path=/",))
         self.assertEqual(result.body, {"authenticated": False})
 
-    def test_no_session_clears_cookie(self):
+    def test_no_session_propagates_unchanged(self):
         class Gateway:
-            def get_session(self, fes_session: str | None) -> AccountSession:
+            def get_session(self, context: AccountRequestContext) -> AccountSession:
                 raise AssertionError("get_session should not be called")
 
-            def logout(self, fes_session: str | None) -> AccountLogout:
+            def logout(self, context: AccountRequestContext) -> AccountLogout:
                 return AccountLogout(
                     status_code=200,
                     body={"authenticated": False},
                     had_active_session=False,
                 )
 
-        result = logout_panel_session(Gateway(), None)
-        self.assertTrue(result.clear_cookie)
+        result = logout_panel_session(Gateway(), AccountRequestContext())
+        self.assertEqual(result.set_cookie_headers, ())
         self.assertFalse(result.body["authenticated"])
 
-    def test_failure_does_not_clear_cookie(self):
+    def test_failure_propagates_unavailable(self):
         class Gateway:
-            def get_session(self, fes_session: str | None) -> AccountSession:
+            def get_session(self, context: AccountRequestContext) -> AccountSession:
                 raise AssertionError("get_session should not be called")
 
-            def logout(self, fes_session: str | None) -> AccountLogout:
+            def logout(self, context: AccountRequestContext) -> AccountLogout:
                 raise AccountApiUnavailable("down")
 
         with self.assertRaises(AccountApiUnavailable):
-            logout_panel_session(Gateway(), "cookie")
+            logout_panel_session(
+                Gateway(),
+                AccountRequestContext.from_session("cookie"),
+            )

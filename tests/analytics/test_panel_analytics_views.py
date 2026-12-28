@@ -4,7 +4,7 @@ from django.test import SimpleTestCase
 from rest_framework.test import APIClient
 
 from common.contracts.account_api import SESSION_COOKIE_NAME
-from common.dtos import AccountSession, ServiceResponse
+from common.dtos import AccountRequestContext, AccountSession, ServiceResponse
 from common.errors import (
     AccountApiUnavailable,
     AnalyticsApiTimeout,
@@ -17,7 +17,7 @@ class _SessionGateway:
         self._session = session
         self._error = error
 
-    def get_session(self, fes_session: str | None) -> AccountSession:
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
         if self._error:
             raise self._error
         return self._session

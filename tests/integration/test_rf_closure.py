@@ -11,7 +11,8 @@ from django.urls import resolve
 from rest_framework.permissions import AllowAny
 from rest_framework.test import APIClient
 
-from common.contracts.account_api import SESSION_COOKIE_NAME
+from common.contracts.account_api import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME
+from common.dtos import AccountRequestContext
 from common.health.views import live, ready
 from common.infrastructure.clients import AccountApiClient
 from identity.api.views import GoogleLoginRedirectView, PanelSessionViewSet
@@ -23,6 +24,7 @@ class _AccountsHandler(BaseHTTPRequestHandler):
     logout_body = {"authenticated": False}
     logout_status = 200
     last_cookie = None
+    last_csrf_token = None
     last_path = None
 
     def log_message(self, *args) -> None:
@@ -31,6 +33,7 @@ class _AccountsHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         _AccountsHandler.last_path = self.path
         _AccountsHandler.last_cookie = self.headers.get("Cookie")
+        _AccountsHandler.last_csrf_token = self.headers.get("X-XSRF-TOKEN")
         payload = json.dumps(_AccountsHandler.session_body).encode("utf-8")
         self.send_response(_AccountsHandler.session_status)
         self.send_header("Content-Type", "application/json")
@@ -41,6 +44,7 @@ class _AccountsHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         _AccountsHandler.last_path = self.path
         _AccountsHandler.last_cookie = self.headers.get("Cookie")
+        _AccountsHandler.last_csrf_token = self.headers.get("X-XSRF-TOKEN")
         payload = json.dumps(_AccountsHandler.logout_body).encode("utf-8")
         self.send_response(_AccountsHandler.logout_status)
         self.send_header("Content-Type", "application/json")
@@ -56,6 +60,7 @@ class LiveAccountsServerMixin:
         _AccountsHandler.logout_body = {"authenticated": False}
         _AccountsHandler.logout_status = 200
         _AccountsHandler.last_cookie = None
+        _AccountsHandler.last_csrf_token = None
         _AccountsHandler.last_path = None
         self._server = HTTPServer(("127.0.0.1", 0), _AccountsHandler)
         self._port = self._server.server_address[1]
@@ -101,7 +106,7 @@ class RedirectAndBaseUrlTests(LiveAccountsServerMixin, SimpleTestCase):
             "name": "A",
         }
         client = AccountApiClient(self.accounts_base, timeout_seconds=2)
-        result = client.get_session("cookie")
+        result = client.get_session(AccountRequestContext.from_session("cookie"))
         self.assertEqual(_AccountsHandler.last_path, "/accounts/session")
         self.assertEqual(result.body["authenticated"], True)
 
@@ -162,6 +167,21 @@ class LogoutIntegrationTests(LiveAccountsServerMixin, SimpleTestCase):
         self.assertEqual(_AccountsHandler.last_path, "/accounts/logout")
         self.assertEqual(_AccountsHandler.last_cookie, f"{SESSION_COOKIE_NAME}=sess")
         self.assertEqual(response.cookies[SESSION_COOKIE_NAME]["max-age"], 0)
+
+    def test_logout_forwards_csrf_header_and_cookies(self):
+        with override_settings(ACCOUNT_API_BASE_URL=self.accounts_base):
+            self.client.cookies[SESSION_COOKIE_NAME] = "sess"
+            self.client.cookies[CSRF_COOKIE_NAME] = "csrf"
+            response = self.client.delete(
+                "/panel/identity/session",
+                HTTP_X_XSRF_TOKEN="csrf",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            _AccountsHandler.last_cookie,
+            f"{SESSION_COOKIE_NAME}=sess; {CSRF_COOKIE_NAME}=csrf",
+        )
+        self.assertEqual(_AccountsHandler.last_csrf_token, "csrf")
 
     def test_logout_without_session_is_idempotent(self):
         with override_settings(ACCOUNT_API_BASE_URL=self.accounts_base):

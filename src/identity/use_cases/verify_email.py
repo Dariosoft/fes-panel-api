@@ -1,15 +1,14 @@
-from common.dtos import AccountIdentityResponse
+from common.dtos import AccountIdentityRequest, AccountIdentityResponse
 from common.errors import AccountApiUnavailable
 from common.ports import AccountApiGateway
 
 
 def verify_email(
     gateway: AccountApiGateway,
-    body: bytes,
-    content_type: str | None,
+    request: AccountIdentityRequest,
 ) -> AccountIdentityResponse:
     try:
-        return gateway.verify_email(body, content_type)
+        return gateway.verify_email(request)
     except AccountApiUnavailable:
         raise
     except Exception as exc:

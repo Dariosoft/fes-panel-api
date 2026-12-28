@@ -7,4 +7,4 @@ from common.json_types import JsonBody
 class AccountIdentityResponse:
     status_code: int
     body: JsonBody
-    fes_session_cookies: tuple[str, ...] = ()
+    set_cookie_headers: tuple[str, ...] = ()

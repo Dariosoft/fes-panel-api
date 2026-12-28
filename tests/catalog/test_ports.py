@@ -1,56 +1,60 @@
 import unittest
 
-from common.dtos import AccountIdentityResponse, AccountLogout, AccountSession, ServiceResponse
+from common.dtos import (
+    AccountIdentityRequest,
+    AccountIdentityResponse,
+    AccountLogout,
+    AccountRequestContext,
+    AccountSession,
+    ServiceResponse,
+)
 from common.ports import AccountApiGateway, CatalogApiGateway
 
 
 class FakeAccountApiGateway:
-    def get_session(self, fes_session: str | None) -> AccountSession:
-        if fes_session:
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
+        if context.cookie_value("fes_session"):
             return AccountSession(200, {"authenticated": True}, True, "acc-1")
         return AccountSession(200, {"authenticated": False}, False, None)
 
-    def logout(self, fes_session: str | None) -> AccountLogout:
+    def logout(self, context: AccountRequestContext) -> AccountLogout:
         raise AssertionError("logout should not be called")
 
-    def get_shop(self, fes_session: str | None) -> ServiceResponse:
+    def get_shop(self, context: AccountRequestContext) -> ServiceResponse:
         raise AssertionError("get_shop should not be called")
 
     def save_shop(
         self,
-        fes_session: str | None,
+        context: AccountRequestContext,
         body: bytes,
         content_type: str | None,
     ) -> ServiceResponse:
         raise AssertionError("save_shop should not be called")
 
-    def register(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+    def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         raise AssertionError("register should not be called")
 
-    def login(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+    def login(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         raise AssertionError("login should not be called")
 
-    def verify_email(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+    def verify_email(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         raise AssertionError("verify_email should not be called")
 
     def resend_verification(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
         raise AssertionError("resend_verification should not be called")
 
     def request_password_reset(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
         raise AssertionError("request_password_reset should not be called")
 
     def reset_password(
         self,
-        body: bytes,
-        content_type: str | None,
+        request: AccountIdentityRequest,
     ) -> AccountIdentityResponse:
         raise AssertionError("reset_password should not be called")
 
@@ -105,7 +109,7 @@ class CatalogPortsTests(unittest.TestCase):
         session_gateway: AccountApiGateway = FakeAccountApiGateway()
         catalog_gateway: CatalogApiGateway = FakeCatalogGateway()
 
-        session = session_gateway.get_session("cookie")
+        session = session_gateway.get_session(AccountRequestContext.from_session("cookie"))
         self.assertTrue(session.authenticated)
         self.assertEqual(session.account_id, "acc-1")
 

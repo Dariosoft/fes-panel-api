@@ -4,7 +4,7 @@ from django.test import RequestFactory, SimpleTestCase
 
 from catalog.api.views import PanelPublishCatalogView
 from common.contracts.account_api import SESSION_COOKIE_NAME
-from common.dtos import AccountSession, ServiceResponse
+from common.dtos import AccountRequestContext, AccountSession, ServiceResponse
 from common.errors import CatalogApiUnavailable
 
 
@@ -13,7 +13,7 @@ class _SessionGateway:
         self._authenticated = authenticated
         self._error = error
 
-    def get_session(self, fes_session: str | None) -> AccountSession:
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
         if self._error:
             raise self._error
         if not self._authenticated:

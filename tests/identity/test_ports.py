@@ -1,8 +1,10 @@
 import unittest
 
 from common.dtos import (
+    AccountIdentityRequest,
     AccountIdentityResponse,
     AccountLogout,
+    AccountRequestContext,
     AccountSession,
     ServiceResponse,
 )
@@ -10,8 +12,8 @@ from common.ports import AccountApiGateway
 
 
 class FakeAccountApiGateway:
-    def get_session(self, fes_session: str | None) -> AccountSession:
-        if fes_session:
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
+        if context.cookie_value("fes_session"):
             return AccountSession(
                 status_code=200,
                 body={"authenticated": True, "id": "1", "email": "a@b.c", "name": "A"},
@@ -25,86 +27,88 @@ class FakeAccountApiGateway:
             account_id=None,
         )
 
-    def logout(self, fes_session: str | None) -> AccountLogout:
+    def logout(self, context: AccountRequestContext) -> AccountLogout:
         return AccountLogout(
             status_code=200,
             body={"authenticated": False},
-            had_active_session=bool(fes_session),
+            had_active_session=bool(context.cookie_value("fes_session")),
         )
 
-    def get_shop(self, fes_session: str | None) -> ServiceResponse:
+    def get_shop(self, context: AccountRequestContext) -> ServiceResponse:
         return ServiceResponse(status_code=200, body={"name": "Mi tienda"})
 
     def save_shop(
         self,
-        fes_session: str | None,
+        context: AccountRequestContext,
         body: bytes,
         content_type: str | None,
     ) -> ServiceResponse:
         return ServiceResponse(status_code=200, body={"name": "Mi tienda"})
 
-    def register(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
+    def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         return self._identity_response()
 
-    def login(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._identity_response(fes_session_cookies=("fes_session=abc; Path=/",))
+    def login(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._identity_response(
+            set_cookie_headers=(
+                "fes_session=abc; Path=/",
+                "XSRF-TOKEN=csrf; Path=/",
+            )
+        )
 
-    def verify_email(self, body: bytes, content_type: str | None) -> AccountIdentityResponse:
-        return self._identity_response(fes_session_cookies=("fes_session=abc; Path=/",))
+    def verify_email(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._identity_response(set_cookie_headers=("fes_session=abc; Path=/",))
 
-    def resend_verification(
-        self,
-        body: bytes,
-        content_type: str | None,
-    ) -> AccountIdentityResponse:
+    def resend_verification(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         return self._identity_response()
 
-    def request_password_reset(
-        self,
-        body: bytes,
-        content_type: str | None,
-    ) -> AccountIdentityResponse:
+    def request_password_reset(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         return self._identity_response()
 
-    def reset_password(
-        self,
-        body: bytes,
-        content_type: str | None,
-    ) -> AccountIdentityResponse:
-        return self._identity_response(fes_session_cookies=("fes_session=abc; Path=/",))
+    def reset_password(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
+        return self._identity_response(set_cookie_headers=("fes_session=abc; Path=/",))
 
     def _identity_response(
         self,
-        fes_session_cookies: tuple[str, ...] = (),
+        set_cookie_headers: tuple[str, ...] = (),
     ) -> AccountIdentityResponse:
         return AccountIdentityResponse(
             status_code=200,
             body={"ok": True},
-            fes_session_cookies=fes_session_cookies,
+            set_cookie_headers=set_cookie_headers,
         )
 
 
 class AccountApiGatewayTests(unittest.TestCase):
     def test_fake_implements_port(self):
         gateway: AccountApiGateway = FakeAccountApiGateway()
-        session = gateway.get_session("token")
+        session = gateway.get_session(AccountRequestContext.from_session("token"))
         self.assertTrue(session.body["authenticated"])
-        logout = gateway.logout(None)
+        logout = gateway.logout(AccountRequestContext())
         self.assertFalse(logout.body["authenticated"])
         self.assertFalse(logout.had_active_session)
-        self.assertEqual(gateway.get_shop("token").status_code, 200)
-        self.assertEqual(gateway.save_shop("token", b"{}", "application/json").status_code, 200)
+        shop_context = AccountRequestContext.from_session("token")
+        self.assertEqual(gateway.get_shop(shop_context).status_code, 200)
+        self.assertEqual(
+            gateway.save_shop(shop_context, b"{}", "application/json").status_code,
+            200,
+        )
+        identity_request = AccountIdentityRequest(
+            body=b"{}",
+            content_type="application/json",
+            context=AccountRequestContext(),
+        )
         identity_calls = (
-            gateway.register(b"{}", "application/json"),
-            gateway.login(b"{}", "application/json"),
-            gateway.verify_email(b"{}", "application/json"),
-            gateway.resend_verification(b"{}", "application/json"),
-            gateway.request_password_reset(b"{}", "application/json"),
-            gateway.reset_password(b"{}", "application/json"),
+            gateway.register(identity_request),
+            gateway.login(identity_request),
+            gateway.verify_email(identity_request),
+            gateway.resend_verification(identity_request),
+            gateway.request_password_reset(identity_request),
+            gateway.reset_password(identity_request),
         )
         for response in identity_calls:
             self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            gateway.login(b"{}", "application/json").fes_session_cookies,
-            ("fes_session=abc; Path=/",),
+            gateway.login(identity_request).set_cookie_headers,
+            ("fes_session=abc; Path=/", "XSRF-TOKEN=csrf; Path=/"),
         )

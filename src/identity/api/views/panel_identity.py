@@ -6,11 +6,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
-from common.dtos import AccountIdentityResponse
+from common.dtos import AccountIdentityRequest, AccountIdentityResponse
 from common.errors import AccountApiUnavailable
 from common.infrastructure import build_account_api_gateway
 from common.ports import AccountApiGateway
-from identity.api.cookies import propagate_session_cookie
+from identity.api.cookies import build_account_request_context, propagate_account_cookies
 from identity.use_cases import (
     login_account,
     register_account,
@@ -33,10 +33,9 @@ class PanelIdentityViewSet(ViewSet):
     def register(self, request: Request) -> Response:
         return self._forward(
             request,
-            lambda gateway, body, content_type: register_account(
+            lambda gateway, identity_request: register_account(
                 gateway,
-                body,
-                content_type,
+                identity_request,
                 settings.PANEL_PUBLIC_ORIGIN,
             ),
         )
@@ -50,10 +49,9 @@ class PanelIdentityViewSet(ViewSet):
     def resend_verification(self, request: Request) -> Response:
         return self._forward(
             request,
-            lambda gateway, body, content_type: resend_verification_email(
+            lambda gateway, identity_request: resend_verification_email(
                 gateway,
-                body,
-                content_type,
+                identity_request,
                 settings.PANEL_PUBLIC_ORIGIN,
             ),
         )
@@ -61,10 +59,9 @@ class PanelIdentityViewSet(ViewSet):
     def forgot_password(self, request: Request) -> Response:
         return self._forward(
             request,
-            lambda gateway, body, content_type: request_password_reset(
+            lambda gateway, identity_request: request_password_reset(
                 gateway,
-                body,
-                content_type,
+                identity_request,
                 settings.PANEL_PUBLIC_ORIGIN,
             ),
         )
@@ -75,16 +72,17 @@ class PanelIdentityViewSet(ViewSet):
     def _forward(
         self,
         request: Request,
-        operation: Callable[[AccountApiGateway, bytes, str | None], AccountIdentityResponse],
+        operation: Callable[[AccountApiGateway, AccountIdentityRequest], AccountIdentityResponse],
     ) -> Response:
+        identity_request = AccountIdentityRequest(
+            body=request.body,
+            content_type=request.META.get("CONTENT_TYPE"),
+            context=build_account_request_context(request),
+        )
         try:
-            identity_response = operation(
-                build_account_api_gateway(),
-                request.body,
-                request.META.get("CONTENT_TYPE"),
-            )
+            identity_response = operation(build_account_api_gateway(), identity_request)
         except AccountApiUnavailable:
             return Response(_UNAVAILABLE_BODY, status=503)
         response = Response(identity_response.body, status=identity_response.status_code)
-        propagate_session_cookie(response, identity_response.fes_session_cookies)
+        propagate_account_cookies(response, identity_response.set_cookie_headers)
         return response

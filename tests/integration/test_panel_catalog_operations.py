@@ -6,12 +6,12 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 
 from common.contracts.account_api import SESSION_COOKIE_NAME
-from common.dtos import AccountSession, ServiceResponse
+from common.dtos import AccountRequestContext, AccountSession, ServiceResponse
 from common.errors import CatalogApiUnavailable
 
 
 class _SessionGateway:
-    def get_session(self, fes_session: str | None) -> AccountSession:
+    def get_session(self, context: AccountRequestContext) -> AccountSession:
         return AccountSession(200, {}, True, "acc-session")
 
 
