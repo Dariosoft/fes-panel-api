@@ -8,6 +8,7 @@ from common.http import (
     JsonHttpResponse,
     JsonRequest,
     RemoteServiceError,
+    append_raw_query,
     is_timeout_error,
     request_json,
     request_json_response,
@@ -219,6 +220,32 @@ class RequestJsonTests(unittest.TestCase):
 
         self.assertEqual(_Handler.request_body, raw_body)
         self.assertEqual(_Handler.request_content_type, content_type)
+
+
+class AppendRawQueryTests(unittest.TestCase):
+    def test_returns_path_when_query_is_empty(self):
+        self.assertEqual(append_raw_query("/orders/sales", ""), "/orders/sales")
+        self.assertEqual(append_raw_query("/orders/sales", None), "/orders/sales")
+
+    def test_appends_pagination_query_verbatim(self):
+        self.assertEqual(
+            append_raw_query("/orders/sales", "page=1&size=20"),
+            "/orders/sales?page=1&size=20",
+        )
+
+    def test_preserves_repeated_filters_and_encoding(self):
+        query = "status=PLACED&status=SHIPPED&search=caf%C3%A9&name=mi+tienda"
+        self.assertEqual(
+            append_raw_query("/orders/sales", query),
+            f"/orders/sales?{query}",
+        )
+
+    def test_does_not_reorder_or_decode_query(self):
+        query = "size=20&page=1&filter=a%2Fb"
+        self.assertEqual(
+            append_raw_query("/accounts/shop-specs", query),
+            f"/accounts/shop-specs?{query}",
+        )
 
 
 class IsTimeoutErrorTests(unittest.TestCase):

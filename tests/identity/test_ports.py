@@ -45,6 +45,22 @@ class FakeAccountApiGateway:
     ) -> ServiceResponse:
         return ServiceResponse(status_code=200, body={"name": "Mi tienda"})
 
+    def get_shop_specs(
+        self,
+        context: AccountRequestContext,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        return ServiceResponse(status_code=200, body={"id": "spec-1"})
+
+    def save_shop_specs(
+        self,
+        context: AccountRequestContext,
+        body: bytes,
+        content_type: str | None,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        return ServiceResponse(status_code=200, body={"id": "spec-1"})
+
     def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         return self._identity_response()
 

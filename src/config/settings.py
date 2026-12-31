@@ -24,6 +24,11 @@ ACCOUNTS_PUBLIC_BASE_URL = os.environ.get(
 PANEL_PUBLIC_ORIGIN = os.environ.get("PANEL_PUBLIC_ORIGIN", "http://localhost:5174").rstrip("/")
 SESSION_COOKIE_DOMAIN = os.environ.get("SESSION_COOKIE_DOMAIN") or None
 ACCOUNT_API_TIMEOUT_SECONDS = float(os.environ.get("ACCOUNT_API_TIMEOUT_SECONDS", "5"))
+ORDER_API_BASE_URL = os.environ.get(
+    "ORDER_API_BASE_URL",
+    "http://order-api.apps.svc.cluster.local:8080",
+).rstrip("/")
+ORDER_API_TIMEOUT_SECONDS = float(os.environ.get("ORDER_API_TIMEOUT_SECONDS", "5"))
 CATALOG_API_BASE_URL = os.environ.get(
     "CATALOG_API_BASE_URL",
     "http://catalog-api.apps.svc.cluster.local:8080",
@@ -46,6 +51,7 @@ INSTALLED_APPS = [
     "catalog",
     "categories",
     "shops",
+    "sales",
     "analytics",
     "notifications",
 ]

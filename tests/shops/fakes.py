@@ -41,6 +41,28 @@ class FakeShopGateway:
             raise self._error
         return self._response
 
+    def get_shop_specs(
+        self,
+        context: AccountRequestContext,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        self.calls.append(("get_shop_specs", context, query_string))
+        if self._error:
+            raise self._error
+        return self._response
+
+    def save_shop_specs(
+        self,
+        context: AccountRequestContext,
+        body: bytes,
+        content_type: str | None,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        self.calls.append(("save_shop_specs", context, body, content_type, query_string))
+        if self._error:
+            raise self._error
+        return self._response
+
     def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         raise AssertionError("register should not be called")
 

@@ -14,7 +14,8 @@ from identity.api.views import (
     PanelSessionViewSet,
 )
 from notifications.api.views import PanelFeedView
-from shops.api.views import PanelShopView
+from sales.api.views import PanelSalesViewSet
+from shops.api.views import PanelShopSpecsView, PanelShopView
 
 
 class PanelProxyUrlTests(SimpleTestCase):
@@ -47,6 +48,27 @@ class PanelProxyUrlTests(SimpleTestCase):
 
         self.assertIs(match.func.cls, PanelShopView)
         self.assertEqual(match.url_name, "panel-shop")
+
+    def test_shop_specs_route_resolves_to_shop_specs_view(self):
+        match = resolve("/panel/shop/specs")
+
+        self.assertIs(match.func.view_class, PanelShopSpecsView)
+        self.assertEqual(match.url_name, "panel-shop-specs")
+
+    def test_sales_routes_resolve_to_sales_viewset_actions(self):
+        routes = (
+            ("/panel/sales", "panel-sales", {"get": "list"}),
+            ("/panel/sales/o1", "panel-sale", {"get": "retrieve"}),
+            ("/panel/sales/o1/accept", "panel-sale-accept", {"post": "accept"}),
+            ("/panel/sales/o1/items", "panel-sale-items", {"put": "update_items"}),
+            ("/panel/sales/o1/ship", "panel-sale-ship", {"post": "ship"}),
+        )
+        for path, name, actions in routes:
+            with self.subTest(path=path):
+                match = resolve(path)
+                self.assertIs(match.func.cls, PanelSalesViewSet)
+                self.assertEqual(match.func.actions, actions)
+                self.assertEqual(match.url_name, name)
 
     def test_identity_post_routes_resolve_to_panel_identity_viewset(self):
         routes = (
@@ -119,6 +141,43 @@ class PanelProxyUrlTests(SimpleTestCase):
                     path,
                     HTTP_ORIGIN="https://panel.example.com",
                     HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+                    HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type, x-xsrf-token",
+                )
+                self.assertEqual(preflight.status_code, 200)
+                self.assertEqual(
+                    preflight["Access-Control-Allow-Origin"],
+                    "https://panel.example.com",
+                )
+                self.assertEqual(preflight["Access-Control-Allow-Credentials"], "true")
+                allowed_headers = {
+                    header.strip().lower()
+                    for header in preflight["Access-Control-Allow-Headers"].split(",")
+                }
+                self.assertIn("content-type", allowed_headers)
+                self.assertIn("x-xsrf-token", allowed_headers)
+
+    @override_settings(
+        PANEL_PUBLIC_ORIGIN="https://panel.example.com",
+        CORS_ALLOWED_ORIGINS=["https://panel.example.com"],
+        CORS_ALLOW_CREDENTIALS=True,
+    )
+    def test_proxy_preflight_cors_with_credentials_covers_new_routes(self):
+        client = APIClient()
+        routes = (
+            ("/panel/shop/specs", "GET"),
+            ("/panel/shop/specs", "PUT"),
+            ("/panel/sales", "GET"),
+            ("/panel/sales/o1", "GET"),
+            ("/panel/sales/o1/accept", "POST"),
+            ("/panel/sales/o1/items", "PUT"),
+            ("/panel/sales/o1/ship", "POST"),
+        )
+        for path, method in routes:
+            with self.subTest(path=path, method=method):
+                preflight = client.options(
+                    path,
+                    HTTP_ORIGIN="https://panel.example.com",
+                    HTTP_ACCESS_CONTROL_REQUEST_METHOD=method,
                     HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type, x-xsrf-token",
                 )
                 self.assertEqual(preflight.status_code, 200)

@@ -31,6 +31,22 @@ class FakeAccountApiGateway:
     ) -> ServiceResponse:
         raise AssertionError("save_shop should not be called")
 
+    def get_shop_specs(
+        self,
+        context: AccountRequestContext,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        raise AssertionError("get_shop_specs should not be called")
+
+    def save_shop_specs(
+        self,
+        context: AccountRequestContext,
+        body: bytes,
+        content_type: str | None,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        raise AssertionError("save_shop_specs should not be called")
+
     def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         raise AssertionError("register should not be called")
 

@@ -1,7 +1,6 @@
 from typing import Any, cast
 
 from common.contracts.account_api import (
-    ACCOUNT_COOKIE_NAMES,
     ACCOUNT_LOGIN_PATH,
     ACCOUNT_LOGOUT_PATH,
     ACCOUNT_PASSWORD_FORGOT_PATH,
@@ -9,9 +8,9 @@ from common.contracts.account_api import (
     ACCOUNT_REGISTER_PATH,
     ACCOUNT_SESSION_PATH,
     ACCOUNT_SHOP_PATH,
+    ACCOUNT_SHOP_SPECS_PATH,
     ACCOUNT_VERIFY_EMAIL_PATH,
     ACCOUNT_VERIFY_EMAIL_RESEND_PATH,
-    CSRF_HEADER_NAME,
     SESSION_AUTHENTICATED_KEY,
     SESSION_COOKIE_NAME,
     SESSION_ID_KEY,
@@ -29,7 +28,12 @@ from common.http import (
     JsonHttpResponse,
     JsonRequest,
     RemoteServiceError,
+    append_raw_query,
     request_json_response,
+)
+from common.infrastructure.clients.context_forwarding import (
+    build_context_headers,
+    filter_account_cookie_headers,
 )
 
 
@@ -43,7 +47,7 @@ class AccountApiClient:
     #############################
 
     def get_session(self, context: AccountRequestContext) -> AccountSession:
-        response = self._send("GET", ACCOUNT_SESSION_PATH, _context_headers(context))
+        response = self._send("GET", ACCOUNT_SESSION_PATH, build_context_headers(context))
         body = cast(dict[str, Any], response.body)
         account_id = body.get(SESSION_ID_KEY)
         return AccountSession(
@@ -51,16 +55,16 @@ class AccountApiClient:
             body=body,
             authenticated=bool(body.get(SESSION_AUTHENTICATED_KEY)),
             account_id=str(account_id) if account_id is not None else None,
-            set_cookie_headers=_account_cookie_headers(response.set_cookie_headers),
+            set_cookie_headers=filter_account_cookie_headers(response.set_cookie_headers),
         )
 
     def logout(self, context: AccountRequestContext) -> AccountLogout:
-        response = self._send("POST", ACCOUNT_LOGOUT_PATH, _context_headers(context))
+        response = self._send("POST", ACCOUNT_LOGOUT_PATH, build_context_headers(context))
         return AccountLogout(
             status_code=response.status_code,
             body=cast(dict[str, Any], response.body),
             had_active_session=context.cookie_value(SESSION_COOKIE_NAME) is not None,
-            set_cookie_headers=_account_cookie_headers(response.set_cookie_headers),
+            set_cookie_headers=filter_account_cookie_headers(response.set_cookie_headers),
         )
 
     #############################
@@ -68,11 +72,11 @@ class AccountApiClient:
     #############################
 
     def get_shop(self, context: AccountRequestContext) -> ServiceResponse:
-        response = self._send("GET", ACCOUNT_SHOP_PATH, _context_headers(context))
+        response = self._send("GET", ACCOUNT_SHOP_PATH, build_context_headers(context))
         return ServiceResponse(
             status_code=response.status_code,
             body=response.body,
-            set_cookie_headers=_account_cookie_headers(response.set_cookie_headers),
+            set_cookie_headers=filter_account_cookie_headers(response.set_cookie_headers),
         )
 
     def save_shop(
@@ -84,15 +88,45 @@ class AccountApiClient:
         response = self._send(
             "PUT",
             ACCOUNT_SHOP_PATH,
-            _context_headers(context),
+            build_context_headers(context),
             body=body,
             content_type=content_type,
         )
         return ServiceResponse(
             status_code=response.status_code,
             body=response.body,
-            set_cookie_headers=_account_cookie_headers(response.set_cookie_headers),
+            set_cookie_headers=filter_account_cookie_headers(response.set_cookie_headers),
         )
+
+    #############################
+    #     ShopSpecsController   #
+    #############################
+
+    def get_shop_specs(
+        self,
+        context: AccountRequestContext,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        path = append_raw_query(ACCOUNT_SHOP_SPECS_PATH, query_string)
+        response = self._send("GET", path, build_context_headers(context))
+        return self._service_response(response)
+
+    def save_shop_specs(
+        self,
+        context: AccountRequestContext,
+        body: bytes,
+        content_type: str | None,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        path = append_raw_query(ACCOUNT_SHOP_SPECS_PATH, query_string)
+        response = self._send(
+            "PUT",
+            path,
+            build_context_headers(context),
+            body=body,
+            content_type=content_type,
+        )
+        return self._service_response(response)
 
     #############################
     #     IdentityController    #
@@ -128,14 +162,22 @@ class AccountApiClient:
         response = self._send(
             "POST",
             path,
-            _context_headers(request.context),
+            build_context_headers(request.context),
             body=request.body,
             content_type=request.content_type,
         )
         return AccountIdentityResponse(
             status_code=response.status_code,
             body=response.body,
-            set_cookie_headers=_account_cookie_headers(response.set_cookie_headers),
+            set_cookie_headers=filter_account_cookie_headers(response.set_cookie_headers),
+        )
+
+    @staticmethod
+    def _service_response(response: JsonHttpResponse) -> ServiceResponse:
+        return ServiceResponse(
+            status_code=response.status_code,
+            body=response.body,
+            set_cookie_headers=filter_account_cookie_headers(response.set_cookie_headers),
         )
 
     def _send(
@@ -158,20 +200,3 @@ class AccountApiClient:
             return request_json_response(self._base_url, call)
         except RemoteServiceError as exc:
             raise AccountApiUnavailable from exc
-
-
-def _context_headers(context: AccountRequestContext) -> dict[str, str]:
-    headers: dict[str, str] = {}
-    if context.cookies:
-        headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in context.cookies)
-    if context.csrf_token:
-        headers[CSRF_HEADER_NAME] = context.csrf_token
-    return headers
-
-
-def _account_cookie_headers(set_cookie_headers: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(
-        header
-        for header in set_cookie_headers
-        if header.split("=", 1)[0].strip() in ACCOUNT_COOKIE_NAMES
-    )

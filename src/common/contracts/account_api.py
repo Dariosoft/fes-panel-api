@@ -8,6 +8,7 @@ ACCOUNT_LOGIN_GOOGLE_PATH = "/accounts/login/google"
 ACCOUNT_LOGOUT_PATH = "/accounts/logout"
 ACCOUNT_SESSION_PATH = "/accounts/session"
 ACCOUNT_SHOP_PATH = "/accounts/shop"
+ACCOUNT_SHOP_SPECS_PATH = "/accounts/shop-specs"
 
 RETURN_TO_PARAM = "return_to"
 
