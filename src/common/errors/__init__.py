@@ -5,6 +5,7 @@ from common.errors.notifications_api_unavailable import (
     NotificationsApiTimeout,
     NotificationsApiUnavailable,
 )
+from common.errors.order_api_unavailable import OrderApiUnavailable
 
 __all__ = [
     "AccountApiUnavailable",
@@ -13,4 +14,5 @@ __all__ = [
     "CatalogApiUnavailable",
     "NotificationsApiTimeout",
     "NotificationsApiUnavailable",
+    "OrderApiUnavailable",
 ]

@@ -1,0 +1,5 @@
+ORDER_SALES_PATH = "/orders/sales"
+ORDER_SALE_ITEM_PATH = "/orders/sales/{order_id}"
+ORDER_SALE_ACCEPT_PATH = "/orders/sales/{order_id}/accept"
+ORDER_SALE_ITEMS_PATH = "/orders/sales/{order_id}/items"
+ORDER_SALE_SHIP_PATH = "/orders/sales/{order_id}/ship"

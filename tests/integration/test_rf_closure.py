@@ -297,3 +297,46 @@ class RfCoverageSmokeTests(SimpleTestCase):
         live_response = self.client.get("/health/live")
         self.assertEqual(live_response.status_code, 200)
         self.assertEqual(live_response.json(), {"status": "live"})
+
+    def test_sales_and_shops_have_no_models_or_migrations(self):
+        for app_label in ("sales", "shops"):
+            with self.subTest(app_label=app_label):
+                app_config = apps.get_app_config(app_label)
+                self.assertEqual(list(app_config.get_models()), [])
+                app_path = Path(app_config.path)
+                self.assertFalse((app_path / "models.py").exists())
+                self.assertFalse((app_path / "migrations").exists())
+
+    def test_sales_proxy_does_not_interpret_order_business_rules(self):
+        sales_path = Path(__file__).resolve().parents[2] / "src" / "sales"
+        source_text = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in sorted(sales_path.rglob("*.py"))
+            if "__pycache__" not in path.parts and path.name != "apps.py"
+        )
+        forbidden_order_rules = (
+            "django.db",
+            "models.Model",
+            "PLACED",
+            "PREPARING",
+            "SHIPPED",
+            "RECEIVED",
+            '"totalsByCurrency"',
+            '"permissions"',
+            '"timeline"',
+            "stock",
+            "subtotal",
+            "total_price",
+        )
+        for forbidden in forbidden_order_rules:
+            self.assertNotIn(forbidden, source_text)
+
+    def test_shops_proxy_has_no_persistence(self):
+        shops_path = Path(__file__).resolve().parents[2] / "src" / "shops"
+        source_text = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in sorted(shops_path.rglob("*.py"))
+            if "__pycache__" not in path.parts and path.name != "apps.py"
+        )
+        for forbidden in ("django.db", "models.Model", "migrations"):
+            self.assertNotIn(forbidden, source_text)

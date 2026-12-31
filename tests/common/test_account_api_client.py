@@ -317,6 +317,146 @@ class AccountApiClientTests(unittest.TestCase):
         with self.assertRaises(AccountApiUnavailable):
             broken.get_shop(AccountRequestContext.from_session("x"))
 
+    def test_get_shop_specs_forwards_cookie_csrf_query_and_propagates_object(self):
+        shop_specs = {
+            "id": "spec-1",
+            "shopId": "shop-1",
+            "whatsappPhone": "+5215555555555",
+            "contactEmail": "shop@example.com",
+            "contactMethod": "whatsapp",
+        }
+        _Handler.responses["GET /accounts/shop-specs?filter=a%2Fb&page=1"] = (200, shop_specs)
+        _Handler.set_cookie_headers = [
+            "fes_session=rotated; Path=/; HttpOnly",
+            "XSRF-TOKEN=csrf-rotated; Path=/",
+            "analytics=tracker; Path=/",
+        ]
+        context = AccountRequestContext(
+            cookies=(
+                (SESSION_COOKIE_NAME, "abc"),
+                (CSRF_COOKIE_NAME, "csrf"),
+            ),
+            csrf_token="csrf",
+        )
+
+        result = self.client.get_shop_specs(context, "filter=a%2Fb&page=1")
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.body, shop_specs)
+        self.assertEqual(_Handler.last_method, "GET")
+        self.assertEqual(_Handler.last_path, "/accounts/shop-specs?filter=a%2Fb&page=1")
+        self.assertEqual(
+            _Handler.last_cookie,
+            f"{SESSION_COOKIE_NAME}=abc; {CSRF_COOKIE_NAME}=csrf",
+        )
+        self.assertEqual(_Handler.last_csrf_token, "csrf")
+        self.assertEqual(
+            result.set_cookie_headers,
+            (
+                "fes_session=rotated; Path=/; HttpOnly",
+                "XSRF-TOKEN=csrf-rotated; Path=/",
+            ),
+        )
+
+    def test_get_shop_specs_without_query_uses_path_without_question_mark(self):
+        _Handler.responses["GET /accounts/shop-specs"] = (200, {"id": "spec-1"})
+
+        result = self.client.get_shop_specs(AccountRequestContext.from_session("abc"))
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(_Handler.last_path, "/accounts/shop-specs")
+
+    def test_get_shop_specs_propagates_not_found(self):
+        _Handler.responses["GET /accounts/shop-specs"] = (404, {"error": "sin_specs"})
+
+        result = self.client.get_shop_specs(AccountRequestContext.from_session("abc"))
+
+        self.assertEqual(result.status_code, 404)
+        self.assertEqual(result.body, {"error": "sin_specs"})
+
+    def test_save_shop_specs_forwards_body_content_type_query_and_propagates_object(self):
+        body = (
+            b'{"whatsappPhone":"+5215555555555",'
+            b'"contactEmail":"shop@example.com","contactMethod":"whatsapp"}'
+        )
+        shop_specs = {
+            "id": "spec-1",
+            "shopId": "shop-1",
+            "whatsappPhone": "+5215555555555",
+            "contactEmail": "shop@example.com",
+            "contactMethod": "whatsapp",
+        }
+        _Handler.responses["PUT /accounts/shop-specs?page=2"] = (200, shop_specs)
+        _Handler.set_cookie_headers = [
+            "fes_session=rotated; Path=/; HttpOnly",
+            "XSRF-TOKEN=csrf-rotated; Path=/",
+            "analytics=tracker; Path=/",
+        ]
+        context = AccountRequestContext(
+            cookies=(
+                (SESSION_COOKIE_NAME, "tok"),
+                (CSRF_COOKIE_NAME, "csrf"),
+            ),
+            csrf_token="csrf",
+        )
+
+        result = self.client.save_shop_specs(
+            context,
+            body,
+            "application/json; charset=utf-8",
+            "page=2",
+        )
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.body, shop_specs)
+        self.assertEqual(_Handler.last_method, "PUT")
+        self.assertEqual(_Handler.last_path, "/accounts/shop-specs?page=2")
+        self.assertEqual(_Handler.last_body, body)
+        self.assertEqual(_Handler.last_content_type, "application/json; charset=utf-8")
+        self.assertEqual(
+            _Handler.last_cookie,
+            f"{SESSION_COOKIE_NAME}=tok; {CSRF_COOKIE_NAME}=csrf",
+        )
+        self.assertEqual(_Handler.last_csrf_token, "csrf")
+        self.assertEqual(
+            result.set_cookie_headers,
+            (
+                "fes_session=rotated; Path=/; HttpOnly",
+                "XSRF-TOKEN=csrf-rotated; Path=/",
+            ),
+        )
+
+    def test_save_shop_specs_propagates_validation_rejection(self):
+        error_body = {"error": "datos_invalidos", "message": "Teléfono inválido."}
+        _Handler.responses["PUT /accounts/shop-specs"] = (422, error_body)
+
+        result = self.client.save_shop_specs(
+            AccountRequestContext.from_session("tok"),
+            b'{"whatsappPhone":""}',
+            "application/json",
+        )
+
+        self.assertEqual(result.status_code, 422)
+        self.assertEqual(result.body, error_body)
+        self.assertEqual(_Handler.last_path, "/accounts/shop-specs")
+
+    def test_shop_specs_server_error_maps_to_unavailable(self):
+        _Handler.responses["GET /accounts/shop-specs"] = (503, {"error": "down"})
+
+        with self.assertRaises(AccountApiUnavailable):
+            self.client.get_shop_specs(AccountRequestContext.from_session("tok"))
+
+    def test_shop_specs_connection_failure_maps_to_unavailable(self):
+        self.server.shutdown()
+        broken = AccountApiClient(f"http://127.0.0.1:{self.port}", timeout_seconds=0.5)
+
+        with self.assertRaises(AccountApiUnavailable):
+            broken.save_shop_specs(
+                AccountRequestContext.from_session("tok"),
+                b"{}",
+                "application/json",
+            )
+
     def test_identity_methods_post_body_and_content_type_to_matching_paths(self):
         cases = [
             ("register", "/accounts/register", 201),

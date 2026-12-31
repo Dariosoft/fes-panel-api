@@ -11,6 +11,12 @@ class RemoteServiceError(Exception):
     """The remote service did not return a usable JSON object or array."""
 
 
+def append_raw_query(path: str, query_string: str | None) -> str:
+    if not query_string:
+        return path
+    return f"{path}?{query_string}"
+
+
 @dataclass(frozen=True)
 class JsonRequest:
     method: str

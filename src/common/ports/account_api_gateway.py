@@ -28,6 +28,22 @@ class AccountApiGateway(Protocol):
     ) -> ServiceResponse:
         """Create or replace the current account shop in the account API."""
 
+    def get_shop_specs(
+        self,
+        context: AccountRequestContext,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        """Fetch the current account shop specs from the account API."""
+
+    def save_shop_specs(
+        self,
+        context: AccountRequestContext,
+        body: bytes,
+        content_type: str | None,
+        query_string: str = "",
+    ) -> ServiceResponse:
+        """Save the current account shop specs in the account API."""
+
     def register(self, request: AccountIdentityRequest) -> AccountIdentityResponse:
         """Forward a manual account registration to the account API."""
 

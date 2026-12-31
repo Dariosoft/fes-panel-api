@@ -5,12 +5,14 @@ from common.infrastructure.clients import (
     AnalyticsApiClient,
     CatalogApiClient,
     NotificationsApiClient,
+    OrderApiClient,
 )
 from common.ports import (
     AccountApiGateway,
     AnalyticsApiGateway,
     CatalogApiGateway,
     NotificationsApiGateway,
+    OrderApiGateway,
 )
 
 
@@ -37,3 +39,10 @@ def build_analytics_api_gateway() -> AnalyticsApiGateway:
 
 def build_notifications_api_gateway() -> NotificationsApiGateway:
     return NotificationsApiClient(base_url=settings.NOTIFICATIONS_API_BASE_URL)
+
+
+def build_order_api_gateway() -> OrderApiGateway:
+    return OrderApiClient(
+        base_url=settings.ORDER_API_BASE_URL,
+        timeout_seconds=settings.ORDER_API_TIMEOUT_SECONDS,
+    )

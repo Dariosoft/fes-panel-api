@@ -2,7 +2,7 @@ import unittest
 
 from common.dtos import AccountRequestContext, ServiceResponse
 from common.errors import AccountApiUnavailable
-from shops.use_cases import get_shop, save_shop
+from shops.use_cases import get_shop, get_shop_specs, save_shop, save_shop_specs
 from tests.shops.fakes import FakeShopGateway
 
 
@@ -85,3 +85,78 @@ class ShopUseCaseTests(unittest.TestCase):
         )
 
         self.assertIs(result, response)
+
+    def test_get_shop_specs_delegates_context_and_raw_query(self):
+        response = ServiceResponse(
+            status_code=200,
+            body={
+                "id": "spec-1",
+                "shopId": "shop-1",
+                "whatsappPhone": "+5215555555555",
+                "contactEmail": "shop@example.com",
+                "contactMethod": "whatsapp",
+            },
+        )
+        gateway = FakeShopGateway(response=response)
+        context = AccountRequestContext(
+            cookies=(("fes_session", "cookie"), ("XSRF-TOKEN", "csrf")),
+            csrf_token="csrf",
+        )
+
+        result = get_shop_specs(gateway, context, "filter=a%2Fb&page=1&size=20")
+
+        self.assertIs(result, response)
+        self.assertEqual(
+            gateway.calls,
+            [("get_shop_specs", context, "filter=a%2Fb&page=1&size=20")],
+        )
+
+    def test_save_shop_specs_forwards_body_content_type_and_query_verbatim(self):
+        body = (
+            b'{"whatsappPhone":"+5215555555555",'
+            b'"contactEmail":"shop@example.com","contactMethod":"whatsapp"}'
+        )
+        response = ServiceResponse(
+            status_code=200,
+            body={
+                "id": "spec-1",
+                "shopId": "shop-1",
+                "whatsappPhone": "+5215555555555",
+                "contactEmail": "shop@example.com",
+                "contactMethod": "whatsapp",
+            },
+        )
+        gateway = FakeShopGateway(response=response)
+        context = AccountRequestContext.from_session("cookie")
+
+        result = save_shop_specs(
+            gateway,
+            context,
+            body,
+            "application/json; charset=utf-8",
+            "page=2",
+        )
+
+        self.assertIs(result, response)
+        self.assertEqual(
+            gateway.calls,
+            [
+                (
+                    "save_shop_specs",
+                    context,
+                    body,
+                    "application/json; charset=utf-8",
+                    "page=2",
+                )
+            ],
+        )
+        self.assertIs(gateway.calls[0][2], body)
+
+    def test_shop_specs_unavailable_error_is_propagated(self):
+        gateway = FakeShopGateway(error=AccountApiUnavailable())
+        context = AccountRequestContext.from_session("cookie")
+
+        with self.assertRaises(AccountApiUnavailable):
+            get_shop_specs(gateway, context, "")
+        with self.assertRaises(AccountApiUnavailable):
+            save_shop_specs(gateway, context, b"{}", "application/json", "")
